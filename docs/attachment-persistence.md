@@ -1,4 +1,4 @@
-# Attachment persistence guard (private 0.3.0)
+# Attachment persistence and recovery
 
 Homebox 0.27.1 can return HTTP 201 with unchanged entity detail after an attachment
 save error. Companion does not treat that response as a successful photo upload.
@@ -116,12 +116,13 @@ real. Image ID is recorded on successful acceptance. Without the variable this
 same suite exercises source, which must not be reported as an image pass.
 
 CI requires both suites before sealing the already-built image and uploads
-attempt-qualified evidence even on failure. The local integration exercised all
-four served-source cases and the seven existing native tests. The unchanged
-released 0.2.0 image was used only as a negative control: the actual production
-CMD launched successfully and the new test rejected its missing `verified`
-receipt. This is not acceptance of a new 0.3.0 image; that exact image build/run
-remains required in hosted CI. No image was rebuilt or retagged for this control.
+attempt-qualified evidence even on failure. During the original 0.3.0 work,
+local integration exercised all four served-source cases and the seven existing
+native tests. The unchanged released 0.2.0 image was used only as a negative
+control: the actual production CMD launched successfully and the new test
+rejected its missing `verified` receipt. That historical control was not acceptance
+of a new 0.3.0 image, and no image was rebuilt or retagged for it. For the current
+published fork image, see the [README](../README.md#published-test-image).
 
 Reloading the success URL without an in-memory result shows **Submission status
 unavailable**, never a generic verified-success claim. After authentication and

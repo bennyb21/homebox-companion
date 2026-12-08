@@ -1,6 +1,6 @@
 # Deployment and troubleshooting
 
-See the [Quick Start](../README.md#-quick-start) for a basic Docker deployment and
+See the [fork Quick Start](../README.md#quick-start) for a basic Docker deployment and
 [`.env.example`](../.env.example) for configuration variables.
 
 ## Connecting to host services
@@ -27,6 +27,10 @@ Mount `/app/data` to retain settings across container replacement:
 |----------|---------------------|
 | LLM profiles and custom fields | `/app/data/settings.yaml` |
 | Default tag, output language and AI field instructions | `/app/data/config/field_preferences.json` |
+| Saved-item research jobs and results | `/app/data/research.sqlite3` |
+
+For consistent SQLite backups, follow the [research backup notes](product-research.md#backup-and-rollback).
+Capture drafts and original photos are browser-local, not stored in this volume.
 
 The application's `/app/config/field_preferences.json` path is a file symlink to
 the JSON file in the data volume. A separate `/app/config` directory mount uses
@@ -51,11 +55,12 @@ checks that both settings directories support creating, replacing and deleting
 files before serving requests.
 
 Stop Companion and back up the selected mount first. Obtain the UID and GID from
-the exact image you deploy:
+the exact image you deploy. These examples use the fork's published `0.5.1` image;
+substitute your actual image if different:
 
 ```bash
-docker run --rm --entrypoint id ghcr.io/duelion/homebox-companion:latest -u
-docker run --rm --entrypoint id ghcr.io/duelion/homebox-companion:latest -g
+docker run --rm --entrypoint id ghcr.io/bennyb21/homebox-companion:0.5.1 -u
+docker run --rm --entrypoint id ghcr.io/bennyb21/homebox-companion:0.5.1 -g
 ```
 
 For a named volume, replace `YOUR_COMPANION_VOLUME` and `UID:GID` below with the
@@ -66,7 +71,7 @@ when present, preserving contents; the application continues to run non-root:
 ```bash
 docker run --rm --user 0:0 --entrypoint sh \
   -v YOUR_COMPANION_VOLUME:/repair \
-  ghcr.io/duelion/homebox-companion:latest \
+  ghcr.io/bennyb21/homebox-companion:0.5.1 \
   -c 'for path in /repair /repair/settings.yaml /repair/config /repair/config/field_preferences.json; do if [ -e "$path" ]; then chown UID:GID "$path" || exit; fi; done'
 ```
 
