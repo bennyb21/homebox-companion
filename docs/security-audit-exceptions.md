@@ -483,9 +483,64 @@ changed severity, incomplete reports and unreviewed source/configuration still
 block. No dependency migration or additional runtime change is part of this
 exception update. All previous fixtures remain historical evidence.
 
-A passing policy with raw npm exit **1** means **five accepted findings**, not a
-clean audit. No arbitrary expiry is introduced: the exceptions remain limited to
-the same private pilot, and changes in usage, source, dependencies or deployment
-trigger renewed review. Framework migration remains due after successful
-usability-pilot acceptance. Published 0.5.0 remains immutable; required hosted and
-protected gates still apply.
+In that historical release audit, a passing policy with raw npm exit **1** meant
+**five accepted findings**, not a clean audit. No arbitrary expiry was introduced:
+the exceptions remain limited to the same private pilot, and changes in usage,
+source, dependencies or deployment trigger renewed review. Framework migration
+remains due after successful usability-pilot acceptance. Published 0.5.0 remains
+immutable; required hosted and protected gates still apply.
+
+## 2026-12-08 targeted dependency maintenance (no new exceptions)
+
+The scheduled audit on source `c3b9178b67c80be5580323a3f1de088d6e3de352`
+failed on new registry findings without an application-source change. This
+maintenance candidate retains application version 0.5.1 and updates only:
+
+- Python `filelock` 4.2.1 → 4.3.0, with its existing uv constraint floor raised
+  to `>=4.3.0,<5`. LiteLLM 1.108.3 and huggingface-hub 1.33.0 accept this version;
+  their versions and every other Python package entry remain unchanged. The
+  installed `pip-audit --local --skip-editable` passes without exceptions.
+- Dev-only `cross-spawn` 7.0.6 → 7.1.1, within ESLint 10.11.0's existing
+  `^7.0.6` requirement. This fixes [GHSA-ghv9-86vm-4v8m],
+  [GHSA-m6qr-m48x-3xhh] and [GHSA-w3gc-668g-rf8f]; no new override is retained.
+- Dev-only `minimatch` 11.0.3 → 11.0.10, raising the existing override floor to
+  `^11.0.10`. This fixes [GHSA-c859-jr93-m5j4], [GHSA-cf2h-pxjq-68xw] and
+  [GHSA-hqmv-qgp3-jx75]. The initially tested 11.0.8 removed those findings but
+  introduced [GHSA-3924-r96c-gp9w] (affected 11.0.6–11.0.9); 11.0.10 is its
+  first fixed release. The actual rejected 11.0.8 response is preserved as
+  `tests/fixtures/frontend-audit/minimatch-1108-blocked.json`, not waived.
+- Dev-only `@isaacs/nonrecursive-glob-match` 1.0.3 → 1.1.0, the minimum required
+  by minimatch's new `^1.1.0` dependency. It was already in the lock: no package
+  is added or removed. `brace-expansion` 5.0.12 remains compatible and unchanged.
+  Minimatch's Node minimum excludes Node 18; the pinned Node 26.12.1 satisfies it.
+
+All other npm package entries, including versions, source URLs and integrity
+hashes, remain unchanged. The full lock inventory stays at **372 packages** and
+all category counts remain unchanged. Only the two manifest/lock bindings are
+renewed; frontend source, npm/build configuration, approved package versions,
+all **five original advisory objects**, phase and inventory counts are unchanged.
+The static-SPA/Python runtime and existing exception rationale are not broadened.
+Checker, runner, coverage flags, registry, thresholds, workflows and protection
+settings are unchanged. This maintenance update does not approve a new image
+publication; the associated pull request records the independent combined review
+and hosted validation separately.
+
+The fresh full-coverage raw report is preserved verbatim as
+`tests/fixtures/frontend-audit/maintenance-20261208-reviewed.json`.
+Raw npm exit **1** now reports **four unique approved SvelteKit advisories**
+(two low, one moderate, one high), propagated across **two affected packages**
+(one low adapter-static node, one high Kit node). The policy exits **0**, meaning
+**accepted findings, not a clean raw audit**. Deepmerge's historical approval and
+all older fixtures remain intact, but its advisory and the plugin's propagated
+node are absent from this current registry response; this is not attributed to
+an upgrade of either unchanged package. No new exception or deadline extension
+is introduced. Successful pilot acceptance still triggers framework migration
+and fresh review before leaving the private usability pilot.
+
+[GHSA-ghv9-86vm-4v8m]: https://github.com/advisories/GHSA-ghv9-86vm-4v8m
+[GHSA-hqmv-qgp3-jx75]: https://github.com/advisories/GHSA-hqmv-qgp3-jx75
+[GHSA-w3gc-668g-rf8f]: https://github.com/advisories/GHSA-w3gc-668g-rf8f
+[GHSA-c859-jr93-m5j4]: https://github.com/advisories/GHSA-c859-jr93-m5j4
+[GHSA-cf2h-pxjq-68xw]: https://github.com/advisories/GHSA-cf2h-pxjq-68xw
+[GHSA-m6qr-m48x-3xhh]: https://github.com/advisories/GHSA-m6qr-m48x-3xhh
+[GHSA-3924-r96c-gp9w]: https://github.com/advisories/GHSA-3924-r96c-gp9w

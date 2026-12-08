@@ -2,8 +2,8 @@
   "phase": "private-usability-pilot",
   "reviewed_files": {
     "frontend/.npmrc": "7151cf397def0c2cb0ab65643701d27d335a72c90f775675b5f826bc7005818a",
-    "frontend/package-lock.json": "ca49f514eb80538e904f4744055e14cc04f3247bf28b4456589fbfae6da0048f",
-    "frontend/package.json": "deb722277f584a4c86af9f9e742231d9e7f6290ab84033b5ab7013479d4cd944",
+    "frontend/package-lock.json": "c4f2065e81429a68cf89271b7369bc178d3361804272701792fb02064a4124c4",
+    "frontend/package.json": "29ebcb2251be1fd6cc63bdf106e743990b2039c98bf59232c05ac7342d4f9ee7",
     "frontend/src/app.css": "a4ef6bfabd2ccf38c8c9165c2f342dfa7392701c9873d927d1c3b554ca317b86",
     "frontend/src/app.d.ts": "3d450fc2fc7b0f10b6a9493a682769aac34f8b612f0f5d1bc4845a7b0bfe9f0a",
     "frontend/src/app.html": "81087890cfd4ad371101ddaf9dfd9527378d8103e6f240ff134ccc3a5daabbb1",

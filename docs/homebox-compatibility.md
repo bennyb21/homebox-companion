@@ -1,9 +1,15 @@
 # Homebox compatibility
 
-Companion is tested with Homebox **0.26.2 and 0.27.0**. Homebox API keys require
-Homebox 0.26.0 or newer. Username/password login is also available, but does not
-add support for older inventory APIs. See the [testing guide](../tests/README.md)
-for the integration test matrix and commands.
+The inherited core compatibility matrix covers Homebox **0.26.2 and 0.27.0**.
+The fork's native capture, research, and attachment-recovery checks use
+**Homebox 0.27.1**; the older core matrix does not establish support for all fork
+features on those older versions. Native capture currently supports **text-field
+templates only**. See [native capture](native-capture.md) and the
+[testing guide](../tests/README.md#attachment-guard-served-source-versus-exact-image)
+for the scoped checks and the distinction between source and image verification.
+
+Homebox API keys require Homebox 0.26.0 or newer. Username/password login is also
+available, but does not add support for older inventory APIs.
 
 ## Parent containers and physical locations
 
