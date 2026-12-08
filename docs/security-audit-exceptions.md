@@ -521,8 +521,9 @@ renewed; frontend source, npm/build configuration, approved package versions,
 all **five original advisory objects**, phase and inventory counts are unchanged.
 The static-SPA/Python runtime and existing exception rationale are not broadened.
 Checker, runner, coverage flags, registry, thresholds, workflows and protection
-settings are unchanged. This is a local maintenance candidate, not publication
-approval; independent combined review and hosted validation remain separate.
+settings are unchanged. This maintenance update does not approve a new image
+publication; the associated pull request records the independent combined review
+and hosted validation separately.
 
 The fresh full-coverage raw report is preserved verbatim as
 `tests/fixtures/frontend-audit/maintenance-20261208-reviewed.json`.

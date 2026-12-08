@@ -34,6 +34,21 @@ def test_fork_identity_and_safe_update_defaults(monkeypatch):
     assert "COPY LICENSE" in (ROOT / "Dockerfile").read_text()
 
 
+def test_readme_quick_start_matches_fork_compose():
+    readme = (ROOT / "README.md").read_text()
+    example = yaml.safe_load(readme.split("```yaml\n", 1)[1].split("```", 1)[0])
+    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
+    assert example == compose
+    service = compose["services"]["homebox-companion"]
+    assert service["image"].startswith("ghcr.io/bennyb21/homebox-companion:")
+    assert not service["image"].endswith(":latest")
+    assert service["platform"] == "linux/amd64"
+    assert service["environment"]["HBC_HOMEBOX_API_KEY"] == "${HBC_HOMEBOX_API_KEY:-}"
+    assert service["environment"]["HBC_LLM_API_KEY"].startswith("${HBC_LLM_API_KEY:?")
+    assert service["volumes"] == ["companion-data:/app/data"]
+    assert "companion-data" in compose["volumes"]
+
+
 def workflow(name):
     return yaml.load((ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
 

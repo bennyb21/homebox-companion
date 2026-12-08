@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "homebox-companion"
 version = "0.5.1"
-description = "AI-powered companion app for Homebox - detect and catalog household items from photos"
+description = "Homebox Companion fork with native Homebox templates, optional product research and a German/English UI"
 readme = "README.md"
 license = {text = "GPL-3.0-or-later"}
 requires-python = ">=3.14"

@@ -44,11 +44,13 @@ You need a running [Homebox](https://github.com/sysadminsmedia/homebox) instance
 
 The current published fork image is **`ghcr.io/bennyb21/homebox-companion:0.5.1`**, for **`linux/amd64`**. The **`garage-test`** tag is a moving test channel; pin `0.5.1` when you want this version. No verified/published ARM64 image or `latest`/`stable` fork tag is advertised here.
 
-Source changes on a branch are not automatically included in that published image. A newer source version or dependency update does not establish a newer image release.
+The December dependency maintenance is a source update, **not included in the published 0.5.1 image**. A new image release must be built and published separately; changing source or documentation does not update an existing installation.
 
 ### Docker Compose
 
-Save the following as **`compose.fork.yml`**. Use this example for the fork: the repository's older `docker-compose.yml` still points to the upstream image.
+For a new installation, use the repository's [`docker-compose.yml`](docker-compose.yml), or save the following as **`docker-compose.yml`**.
+
+**Already running Companion? Keep your existing volume or bind mount.** This new-install example uses a named volume; replacing an existing `./homebox-companion-data:/app/data` mount would hide your existing settings and research data, not migrate them.
 
 ```yaml
 services:
@@ -86,7 +88,7 @@ HBC_HOMEBOX_API_KEY=
 The Compose example preserves the application's existing bootstrap model default; it is **not a price or quality recommendation**. Set `HBC_LLM_MODEL` for your account, or edit the Primary profile in Settings before analysis. Keep `.env` and saved credentials out of Git.
 
 ```bash
-docker compose -f compose.fork.yml up -d
+docker compose up -d
 ```
 
 Open **`http://localhost:8000`**. This publishes port 8000 on the host; restrict network/proxy access before making it available to others, especially in API-key mode.
@@ -96,7 +98,7 @@ Homebox must be reachable **from the container**. On a shared Docker network, us
 A Compose `.env` file supplies interpolation values; it does not pass every variable into the container. Add other settings explicitly to `environment` or use `env_file`. Recreate the service after changing server environment values:
 
 ```bash
-docker compose -f compose.fork.yml up -d --force-recreate
+docker compose up -d --force-recreate
 ```
 
 ### Homebox access and shared settings
@@ -168,7 +170,7 @@ npm --prefix frontend ci
 uv run prek install
 ```
 
-Python requires 3.14+; the current frontend build uses Node 26.10.0. See the [testing guide](tests/README.md) for focused checks, browser tests, and disposable Homebox fixtures. Source checks are not a substitute for testing the image you deploy. No dependency or image-release status is implied by this README update.
+Python requires 3.14+; the current frontend build uses Node 26.12.1. See the [testing guide](tests/README.md) for focused checks, browser tests, and disposable Homebox fixtures. Source checks are not a substitute for testing the image you deploy. No dependency or image-release status is implied by this README update.
 
 ## Acknowledgments and license
 
