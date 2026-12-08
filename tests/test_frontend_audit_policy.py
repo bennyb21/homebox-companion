@@ -99,6 +99,34 @@ def test_five_exact_pilot_findings_are_accepted(tmp_path):
     assert check(tmp_path, report, code=0).returncode == 1
 
 
+def test_maintenance_report_accepts_only_four_current_svelte_findings(tmp_path):
+    report = json.loads((FIXTURES / "maintenance-20261208-reviewed.json").read_text())
+    policy = json.loads((ROOT / "docs/frontend-audit-policy.json").read_text())
+    direct = {a["url"]: a for n in report["vulnerabilities"].values() for a in n["via"] if isinstance(a, dict)}
+    historical_only = "https://github.com/advisories/GHSA-gcqx-w48m-w2h4"
+    assert direct == {url: advisory for url, advisory in policy["advisories"].items() if url != historical_only}
+    assert len(direct) == 4
+    assert set(report["vulnerabilities"]) == {"@sveltejs/adapter-static", "@sveltejs/kit"}
+    assert report["metadata"]["vulnerabilities"] == dict(info=0, low=1, moderate=0, high=1, critical=0, total=2)
+    assert historical_only in policy["advisories"]  # Approval is retained, not a current raw finding.
+    result = check(tmp_path, report)
+    assert result.returncode == 0, result.stderr
+    assert "NOT a clean raw audit" in result.stdout
+    assert all(url in result.stdout for url in direct)
+    assert historical_only not in result.stdout
+    assert check(tmp_path, report, code=0).returncode == 1
+
+
+def test_intermediate_minimatch_patch_is_still_blocked(tmp_path):
+    # Genuine 11.0.8 registry response: fixing the original three minimatch
+    # advisories is insufficient when the candidate introduces another one.
+    report = json.loads((FIXTURES / "minimatch-1108-blocked.json").read_text())
+    assert report["vulnerabilities"]["minimatch"]["via"][0]["url"].endswith("GHSA-3924-r96c-gp9w")
+    result = check(tmp_path, report)
+    assert result.returncode == 1
+    assert "Unreviewed affected package: minimatch" in result.stderr
+
+
 @pytest.mark.parametrize(
     "advisory_id,field,value",
     [
@@ -340,6 +368,8 @@ def test_malformed_raw_response(tmp_path, content, code):
     [
         ("patched-reviewed.json", 1, 0),
         ("pilot-051-reviewed.json", 1, 0),
+        ("maintenance-20261208-reviewed.json", 1, 0),
+        ("minimatch-1108-blocked.json", 1, 1),
         ("new-moderate.json", 1, 1),
         ("patched-reviewed.json", 2, 1),
     ],
