@@ -40,7 +40,8 @@ def test_readme_quick_start_matches_fork_compose():
     compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
     assert example == compose
     service = compose["services"]["homebox-companion"]
-    assert service["image"].startswith("ghcr.io/bennyb21/homebox-companion:")
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    assert service["image"] == f"ghcr.io/bennyb21/homebox-companion:{version}"
     assert not service["image"].endswith(":latest")
     assert service["platform"] == "linux/amd64"
     assert service["environment"]["HBC_HOMEBOX_API_KEY"] == "${HBC_HOMEBOX_API_KEY:-}"

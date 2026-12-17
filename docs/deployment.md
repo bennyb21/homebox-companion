@@ -55,12 +55,12 @@ checks that both settings directories support creating, replacing and deleting
 files before serving requests.
 
 Stop Companion and back up the selected mount first. Obtain the UID and GID from
-the exact image you deploy. These examples use the fork's published `0.5.1` image;
+the exact image you deploy. These examples use the fork's `0.5.2` test image;
 substitute your actual image if different:
 
 ```bash
-docker run --rm --entrypoint id ghcr.io/bennyb21/homebox-companion:0.5.1 -u
-docker run --rm --entrypoint id ghcr.io/bennyb21/homebox-companion:0.5.1 -g
+docker run --rm --entrypoint id ghcr.io/bennyb21/homebox-companion:0.5.2 -u
+docker run --rm --entrypoint id ghcr.io/bennyb21/homebox-companion:0.5.2 -g
 ```
 
 For a named volume, replace `YOUR_COMPANION_VOLUME` and `UID:GID` below with the
@@ -71,7 +71,7 @@ when present, preserving contents; the application continues to run non-root:
 ```bash
 docker run --rm --user 0:0 --entrypoint sh \
   -v YOUR_COMPANION_VOLUME:/repair \
-  ghcr.io/bennyb21/homebox-companion:0.5.1 \
+  ghcr.io/bennyb21/homebox-companion:0.5.2 \
   -c 'for path in /repair /repair/settings.yaml /repair/config /repair/config/field_preferences.json; do if [ -e "$path" ]; then chown UID:GID "$path" || exit; fi; done'
 ```
 
