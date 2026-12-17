@@ -12,7 +12,9 @@ event-created errors/toasts retain their original language until a new event.
 
 ## Photo grouping
 
-The **One item per photo** sliding switch starts off for a new session. Off means **Multiple photos of one item**: all selected views are grouped and analyzed together. On means one item per photo, not object splitting inside each image. The visible item/photo count reflects the groups. Resuming a draft retains its mode. Existing analysis must be explicitly discarded before changing inputs; navigation alone never reanalyzes.
+The **One item per photo** switch starts off. Photos are grouped by item. After the first photo, use **Photo for item …** for another angle or **Next item** to photograph a different object. Uploads work the same way: **Upload as new item** starts one new group for the selected views, not one group per file. Use the options on an earlier card to add a detail there. Cancelling the picker creates no empty item. Each group is analyzed together or can be filled in manually.
+
+Turning the switch on splits the photos into individual items, not multiple objects within a photo. Turning it off combines the photos again when capture settings are compatible. The item/photo count reflects the groups. Resuming a draft retains its mode and groups. Existing analysis must be explicitly discarded before changing inputs; navigation alone never reanalyzes.
 
 **Saved photo quality — not AI input** expands storage-quality and close-up guidance. Changing stored photo quality does not promise more detail in AI input.
 

@@ -502,9 +502,9 @@ class ScanWorkflow {
 	// =========================================================================
 
 	/** Add a captured image */
-	addImage(image: CapturedImage): void {
+	addImage(image: CapturedImage, startGroup = false): void {
 		if (!this.canChangeInputs) return;
-		this.captureService.addImage(image);
+		this.captureService.addImage(image, startGroup);
 	}
 
 	/** Remove an image by index */

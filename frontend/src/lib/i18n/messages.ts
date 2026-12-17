@@ -823,6 +823,14 @@ export const de = {
 	'Hide password': 'Passwort verbergen',
 	'Show password': 'Passwort anzeigen',
 	'Signing in...': 'Anmeldung läuft …',
+	'Photo for item {item}': 'Foto zu Teil {item}',
+	'Next item': 'Nächstes Teil',
+	'Upload to item {item}': 'Upload zu Teil {item}',
+	'Upload as new item': 'Upload als neues Teil',
+	'Turning this on splits all groups into individual photos.':
+		'Einschalten trennt alle Fotogruppen in einzelne Gegenstände.',
+	'Turning this off groups all photos into one item.':
+		'Ausschalten fasst alle Fotos zu einem Gegenstand zusammen.',
 	'Multiple photos of one item': 'Mehrere Fotos eines Gegenstands',
 	'Each photo creates one item, not multiple objects within a photo.':
 		'Jedes Foto erzeugt einen Gegenstand, nicht mehrere Objekte innerhalb eines Fotos.',
