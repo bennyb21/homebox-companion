@@ -189,6 +189,8 @@ export class AnalysisService {
 					log.debug(
 						`Detection complete for image ${originalIndex + 1}, found ${response.items.length} item(s)`
 					);
+					// A group with no result must remain available for retry or manual review.
+					if (!response.items.length) throw new Error(t('No items detected in the images'));
 
 					completedCount++;
 					this.progress = {

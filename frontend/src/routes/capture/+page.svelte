@@ -56,6 +56,8 @@
 	let additionalCameraInputs: { [key: number]: HTMLInputElement } = {};
 	let analysisAnimationComplete = $state(false);
 	let isStartingAnalysis = $state(false);
+	let manualRequest = $state<AbortController | null>(null);
+	let importing = $state(0);
 	let scrollTimeout: number | null = null;
 	let disposed = false;
 
@@ -113,6 +115,7 @@
 	let images = $derived(workflow.state.images);
 	let status = $derived(workflow.state.status);
 	let isAnalyzing = $derived(status === 'analyzing');
+	const inputsLocked = $derived(isAnalyzing || !!manualRequest || status === 'partial_analysis');
 	let progress = $derived(workflow.state.analysisProgress);
 	let imageStatuses = $derived(workflow.state.imageStatuses);
 	let locationPath = $derived(workflow.state.locationPath);
@@ -192,6 +195,7 @@
 
 	onDestroy(() => {
 		disposed = true;
+		manualRequest?.abort();
 		clearScrollTimeout();
 	});
 
@@ -216,6 +220,15 @@
 
 	/** Validate before mutating workflow state; recheck scope, identity and limits after every await. */
 	async function acceptFiles(files: File[], imageIndex?: number) {
+		if (inputsLocked || !files.length) return;
+		importing++;
+		try {
+			await importFiles(files, imageIndex);
+		} finally {
+			importing--;
+		}
+	}
+	async function importFiles(files: File[], imageIndex?: number) {
 		const scope = JSON.stringify(captureSessionScope());
 		const locationId = workflow.state.locationId;
 		const attemptId = workflow.analysisAttemptId;
@@ -367,7 +380,24 @@
 	// ANALYSIS - delegate to workflow
 	// ==========================================================================
 
+	async function startManualReview() {
+		if (manualRequest || importing || isStartingAnalysis || isAnalyzing) return;
+		if (!hasToken()) {
+			markSessionExpired();
+			return;
+		}
+		const controller = new AbortController();
+		manualRequest = controller;
+		try {
+			analysisAnimationComplete = true;
+			if (await workflow.startManualReview(controller.signal)) await goto(resolve('/review'));
+		} finally {
+			manualRequest = null;
+		}
+	}
+
 	async function startAnalysis() {
+		if (manualRequest || importing) return;
 		// Entry logging
 		log.info('Analyze button clicked');
 
@@ -446,15 +476,13 @@
 	<title>{t('Capture Items - Homebox Companion')}</title>
 </svelte:head>
 
-<div class="animate-in pb-28">
+<div class="animate-in {images.length && !reviewPreview ? 'pb-40 sm:pb-28' : 'pb-28'}">
 	<StepIndicator currentStep={2} />
 
 	<h2 class="mb-1 text-h2 text-neutral-100">{t('Capture Items')}</h2>
 	{#if reviewPreview}
 		<p class="mb-6 text-body-sm text-neutral-400">
-			{t(
-				'Your analyzed photos are shown below. Return to Review to continue with your saved edits.'
-			)}
+			{t('These are your original photos. Return to your draft to keep editing.')}
 		</p>
 		{#if locationPath}
 			<p class="mb-4 text-body-sm text-neutral-300">{t('Location:')} {locationPath}</p>
@@ -504,7 +532,7 @@
 		<Switch
 			label={t('One item per photo')}
 			checked={workflow.oneItemPerPhoto}
-			disabled={isAnalyzing || status === 'partial_analysis'}
+			disabled={inputsLocked || !!importing}
 			onchange={(checked) => workflow.setOneItemPerPhoto(checked)}
 		/>
 		<p class="mt-2 text-body-sm font-medium text-neutral-100">
@@ -545,7 +573,7 @@
 					class="flex shrink-0 items-center justify-center rounded-lg bg-primary-500/10 text-neutral-400 transition-colors hover:bg-primary-500/20 hover:text-neutral-200 size-10"
 					aria-label={t('Change location')}
 					onclick={goBack}
-					disabled={isAnalyzing}
+					disabled={inputsLocked}
 				>
 					<ChevronLeft size={24} strokeWidth={2} />
 				</button>
@@ -605,12 +633,12 @@
 							{t('of')}
 							{images.length}
 							{t(
-								'image(s) could not be processed. You can retry the failed images, continue with the successful ones, or remove the failed images.'
+								'photo groups need review. Fill in the missing items manually or retry their analysis.'
 							)}
 						</p>
 
 						<!-- Stats -->
-						<div class="mb-4 flex gap-4 text-caption">
+						<div class="mb-4 flex flex-wrap gap-3 text-caption">
 							<div class="flex items-center gap-1.5">
 								<div class="bg-success-400 rounded-full size-2"></div>
 								<span class="text-neutral-300">{succeededImageCount} {t('succeeded')}</span>
@@ -626,7 +654,7 @@
 						</div>
 
 						<!-- Action buttons -->
-						<div class="flex flex-col gap-2 sm:flex-row">
+						<div class="grid gap-2 lg:grid-cols-3">
 							<Button
 								variant="warning"
 								onclick={async () => {
@@ -634,7 +662,7 @@
 									analysisAnimationComplete = false;
 									await workflow.retryFailedAnalysis();
 								}}
-								disabled={isStartingAnalysis}
+								disabled={isStartingAnalysis || !!manualRequest}
 							>
 								<RefreshCw size={16} strokeWidth={1.5} />
 								<span>{t('Retry Failed Images')}</span>
@@ -645,7 +673,7 @@
 									workflow.continueWithSuccessful();
 									goto(resolve('/review'));
 								}}
-								disabled={isStartingAnalysis}
+								disabled={isStartingAnalysis || !!manualRequest}
 							>
 								<span>{t('Continue with Successful')}</span>
 								<ChevronRight size={16} strokeWidth={1.5} />
@@ -656,7 +684,7 @@
 									workflow.removeFailedImages();
 									goto(resolve('/review'));
 								}}
-								disabled={isStartingAnalysis}
+								disabled={isStartingAnalysis || !!manualRequest}
 							>
 								<Trash2 size={16} strokeWidth={1.5} />
 								<span>{t('Remove Failed')}</span>
@@ -671,7 +699,7 @@
 		{#if images.length > 0}
 			<div class="mb-4 space-y-3">
 				<!-- Add more images buttons (above image cards) -->
-				{#if totalImageCount < maxImages && !showAnalyzingUI}
+				{#if totalImageCount < maxImages && !showAnalyzingUI && status !== 'partial_analysis'}
 					<div class="flex gap-3">
 						<button
 							type="button"
@@ -711,6 +739,8 @@
 				{/if}
 
 				{#each images as image, index (image.dataUrl)}
+					{@const missing = status === 'partial_analysis' && imageStatuses[index] === 'failed'}
+					{@const optionsLocked = inputsLocked && (!missing || !!manualRequest)}
 					<div
 						class="overflow-hidden rounded-xl border border-neutral-700 bg-neutral-900 shadow-sm transition-all hover:border-neutral-600"
 					>
@@ -735,6 +765,7 @@
 								<p class="text-body-sm font-semibold text-neutral-100">
 									{t('Item #')}
 									{String(index + 1).padStart(3, '0')}
+									{#if missing}<span class="text-warning-300"> · {t('failed')}</span>{/if}
 								</p>
 								<p class="text-caption text-neutral-400">
 									{t('Image Count:')}
@@ -762,7 +793,7 @@
 											? t('Collapse options')
 											: t('Expand options')}
 										onclick={() => toggleImageExpanded(index)}
-										disabled={isAnalyzing}
+										disabled={optionsLocked}
 									>
 										<ChevronDown
 											class="transition-transform duration-200 {expandedImages.has(index)
@@ -777,7 +808,7 @@
 										class="hover:text-error-400 rounded-lg p-2 text-neutral-400 transition-colors hover:bg-error-500/10"
 										aria-label={t('Remove image')}
 										onclick={() => removeImage(index)}
-										disabled={isAnalyzing}
+										disabled={inputsLocked}
 									>
 										<X size={20} strokeWidth={1.5} />
 									</button>
@@ -793,7 +824,7 @@
 							>
 								<CaptureProfileSelector
 									value={image.entity_type_id}
-									disabled={isAnalyzing}
+									disabled={optionsLocked}
 									onChange={(entity_type_id, template_id) =>
 										workflow.updateImageOptions(index, { entity_type_id, template_id })}
 								/>
@@ -811,7 +842,7 @@
 										<AssetIdInput
 											identity={image.dataUrl}
 											value={image.assetId ?? null}
-											disabled={isAnalyzing}
+											disabled={optionsLocked}
 											onChange={(value) => updateImageOption(index, 'assetId', value)}
 											showLabel={false}
 										/>
@@ -841,7 +872,7 @@
 											)}
 										onpaste={(e) => handlePaste(index, e)}
 										class="input flex-1 text-body-sm"
-										disabled={isAnalyzing}
+										disabled={optionsLocked}
 									/>
 								</div>
 
@@ -883,7 +914,7 @@
 											type="button"
 											class="flex flex-1 items-center justify-center gap-2 rounded-lg border border-dashed border-neutral-600 px-3 py-2.5 transition-all hover:border-primary-500/50 hover:bg-primary-500/5"
 											onclick={() => additionalCameraInputs[index]?.click()}
-											disabled={isAnalyzing}
+											disabled={inputsLocked}
 										>
 											<Camera class="text-neutral-400" size={16} strokeWidth={1.5} />
 											<span class="text-caption font-medium text-neutral-400">{t('Camera')}</span>
@@ -892,7 +923,7 @@
 											type="button"
 											class="flex flex-1 items-center justify-center gap-2 rounded-lg border border-dashed border-neutral-600 px-3 py-2.5 transition-all hover:border-primary-500/50 hover:bg-primary-500/5"
 											onclick={() => additionalImageInputs[index]?.click()}
-											disabled={isAnalyzing}
+											disabled={inputsLocked}
 										>
 											<Upload class="text-neutral-400" size={16} strokeWidth={1.5} />
 											<span class="text-caption font-medium text-neutral-400">{t('Upload')}</span>
@@ -928,7 +959,7 @@
 														class="absolute right-1 top-1 flex items-center justify-center rounded-full bg-neutral-950/70 [@media(hover:hover)]:opacity-0 focus-visible:opacity-100 transition-all hover:bg-error-600 group-hover:opacity-100 size-6"
 														aria-label={t('Remove additional image')}
 														onclick={() => removeAdditionalImage(index, additionalIndex)}
-														disabled={isAnalyzing}
+														disabled={inputsLocked}
 													>
 														<X class="text-neutral-100" size={14} strokeWidth={2.5} />
 													</button>
@@ -1046,19 +1077,37 @@
 				<span>{t('Cancel Analysis')}</span>
 			</Button>
 		{:else if !showAnalyzingUI}
-			<Button
-				variant="primary"
-				full
-				disabled={images.length === 0 || isStartingAnalysis}
-				onclick={startAnalysis}
+			<div
+				class="grid gap-2 {images.length > 0 && status !== 'partial_analysis'
+					? 'sm:grid-cols-2'
+					: ''}"
 			>
-				{#if isStartingAnalysis}
-					<span>{t('Starting...')}</span>
-				{:else}
-					<span>{workflow.analysisStale ? t('Reanalyze with AI') : t('Analyze with AI')}</span>
+				{#if images.length > 0}
+					<Button
+						variant="secondary"
+						full
+						loading={!!manualRequest}
+						disabled={!!importing || isStartingAnalysis}
+						onclick={startManualReview}
+					>
+						{status === 'partial_analysis' ? t('Fill in missing items') : t('Fill in manually')}
+					</Button>
 				{/if}
-				<Lightbulb size={20} strokeWidth={1.5} />
-			</Button>
+				{#if status !== 'partial_analysis'}
+					<Button
+						variant="primary"
+						full
+						disabled={images.length === 0 || isStartingAnalysis || !!manualRequest || !!importing}
+						onclick={startAnalysis}
+					>
+						{#if isStartingAnalysis}
+							<span>{t('Starting...')}</span>
+						{:else}
+							<span>{workflow.analysisStale ? t('Reanalyze with AI') : t('Analyze with AI')}</span>
+						{/if}
+						<Lightbulb size={20} strokeWidth={1.5} />
+					</Button>{/if}
+			</div>
 			{#if images.length === 0}
 				<p class="mt-2 text-center text-caption text-neutral-500">{t('Add photos to continue')}</p>
 			{/if}

@@ -4,7 +4,13 @@ New captures default to **Automatic suggestion**. Choose an existing Homebox ite
 
 Automatic mode first discovers objects and proposes one existing type ID per object. Unknown or ambiguous proposals stop analysis with a request for explicit selection and retry; they never select the first catalog entry. Each object with template fields then gets a separate, schema-specific extraction pass. A manual type bypasses classification.
 
-Model-call budget per image: manual = one detection call; automatic = one discovery/classification call plus one extraction call per object whose template has fields. Tests measure this using deterministic stubs, not paid inference. Real model accuracy and the ability to distinguish visually similar objects are not established by those tests. Photograph ambiguous objects separately.
+Model-call budget per photo group **when using Analyze with AI**: explicit type = one detection call; automatic = one discovery/classification call plus one extraction call per object whose template has fields. Tests measure this using deterministic stubs, not paid inference. Real model accuracy and the ability to distinguish visually similar objects are not established by those tests. Photograph ambiguous objects separately.
+
+## Fill in manually
+
+With at least one photo, choose **Fill in manually** to open Review without a vision request. Each photo group starts with an empty name and quantity one. The chosen destination, photos, description, asset ID and any explicitly chosen text template carry over. Automatic suggestion does not guess a type here; select one in Review if needed. The app still reads Homebox settings and any selected profile. This is not an offline mode.
+
+If only some groups returned results, **Fill in missing items** keeps the successful ones and adds a blank draft for each failed or empty group. Neither path retries analysis, starts research or creates inventory records. Confirm the named drafts, then submit from Summary.
 
 ## Review
 
