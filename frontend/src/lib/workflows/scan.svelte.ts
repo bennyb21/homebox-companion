@@ -15,6 +15,7 @@ import { t } from '$lib/i18n/index.svelte';
  * - SubmissionService: Homebox submission
  */
 
+import type { PendingResearch } from '$lib/api/research';
 import { fileToDataUrl } from '$lib/services/serialize';
 import { itemValidationError } from '$lib/utils/itemValidation';
 import { workflowLogger as log } from '$lib/utils/logger';
@@ -61,6 +62,20 @@ class ScanWorkflow {
 			throw new Error(t('Cannot safely submit: draft checkpoint failed.'));
 	});
 	private persistence = new ScanPersistence();
+	private researchDraft = $state<PendingResearch | undefined>();
+
+	get pendingResearch() {
+		return this.researchDraft?.reviewId === this.activeReviewDraft?.reviewId
+			? this.researchDraft
+			: undefined;
+	}
+
+	updateResearchDraft(reviewId: string, pending?: PendingResearch) {
+		if (this.isEditingFailedItem || this.activeReviewDraft?.reviewId !== reviewId) return;
+		if (!pending && !this.researchDraft) return;
+		this.researchDraft = pending;
+		this.schedulePersist();
+	}
 
 	// =========================================================================
 	// WORKFLOW STATE
@@ -74,6 +89,7 @@ class ScanWorkflow {
 	}
 	canVisitStep(step: number): boolean {
 		if (this.captureLocked || this.isAnalyzing) return false;
+		if (step === 4 && this.pendingResearch) return false;
 		if (step === 1) return !!this._locationId;
 		if (step === 2) return !!this._locationId;
 		if (step === 3)
@@ -172,6 +188,7 @@ class ScanWorkflow {
 				this.captureService.setOneItemPerPhoto(true);
 			}
 			this.reviewService.reset();
+			this.researchDraft = undefined;
 			this.analysisService.clearProgress();
 			this.analysisService.imageStatuses = {};
 			this.analysisStale = true;
@@ -1212,6 +1229,7 @@ class ScanWorkflow {
 				confirmedItems: this.reviewService.confirmedItems,
 				removedItems: this.reviewService.removedItems,
 				activeReviewDraft: this.reviewService.activeDraft ?? undefined,
+				pendingResearch: this.pendingResearch,
 				currentReviewIndex: this.reviewService.currentReviewIndex,
 				imageStatuses: this.analysisService.imageStatuses,
 				submission: this.submissionService.snapshot(),
@@ -1274,6 +1292,10 @@ class ScanWorkflow {
 				this.reviewService.setCurrentReviewIndex(session.currentReviewIndex);
 			}
 			this.reviewService.restoreDraft(session.activeReviewDraft);
+			this.researchDraft =
+				session.pendingResearch?.reviewId === this.activeReviewDraft?.reviewId
+					? session.pendingResearch
+					: undefined;
 			this.reviewService.removedItems = session.removedItems ?? [];
 			this._saveState = 'saved';
 
@@ -1327,9 +1349,9 @@ class ScanWorkflow {
 	/**
 	 * Clear the persisted session from IndexedDB.
 	 */
-	async clearPersistedSession(): Promise<void> {
+	async clearPersistedSession(expectedId?: string): Promise<void> {
 		const scope = captureSessionScope();
-		if (scope) await this.persistence.clear(scope);
+		if (scope) await this.persistence.clear(scope, expectedId);
 	}
 
 	// =========================================================================
@@ -1372,6 +1394,7 @@ class ScanWorkflow {
 		this.analysisService.clearProgress();
 		this.captureService.clear();
 		this.reviewService.reset();
+		this.researchDraft = undefined;
 		this.submissionService.reset();
 		this.failedItemEditIndex = null;
 		this._status = 'idle';
@@ -1385,8 +1408,8 @@ class ScanWorkflow {
 		this._parentItemId = null;
 		this._parentItemName = null;
 		this._error = null;
-		this.persistence.resetMetadata();
 		if (clearPersisted && scope) void this.persistence.clear(scope);
+		this.persistence.resetMetadata();
 		return true;
 	}
 

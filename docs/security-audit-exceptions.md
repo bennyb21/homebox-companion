@@ -544,3 +544,58 @@ and fresh review before leaving the private usability pilot.
 [GHSA-cf2h-pxjq-68xw]: https://github.com/advisories/GHSA-cf2h-pxjq-68xw
 [GHSA-m6qr-m48x-3xhh]: https://github.com/advisories/GHSA-m6qr-m48x-3xhh
 [GHSA-3924-r96c-gp9w]: https://github.com/advisories/GHSA-3924-r96c-gp9w
+
+## 0.5.2 local draft and research UI reassessment
+
+Reviewed against `613e7a6ffa4d66ca59fd51ac748cc357ad5c8f3f` for the same
+private pilot. The UI stores editable proposals and the lookup reference in
+its existing account/collection-scoped IndexedDB draft. It renders text via
+Svelte bindings, reuses the existing HTTP(S) citation links, and does not
+introduce a raw-HTML sink, new provider call or server endpoint. Restoring
+suggestions does not authorize applying them. The initial local-draft change
+still used an expiring server cache; see the final reassessment below.
+
+The static adapter, disabled SSR and prerendering, Python static serving and
+build configuration remain unchanged. No enhanced form actions, `setHeaders`,
+remote functions, `$app/server`, `query.batch` or runtime deepmerge use were
+added. Only fourteen affected client source hashes and two frontend manifest
+and lock hashes are renewed. The latter change only the application version;
+the dependency graph and accepted advisory objects are unchanged. This scoped
+source review neither expands the pilot exceptions nor authorizes publication.
+
+## 2026-12-17 build-tool patches for the 0.5.2 candidate
+
+The full npm audit of the UI commit `91aed0ccccbe4c938e55b3041f2e4cf24d92ed15`
+blocked on two additional advisories. Neither is accepted as an exception:
+
+- [Vite, critical](https://github.com/advisories/GHSA-p4f5-76q4-ffq7): update
+  8.3.5 to 8.3.7 and raise the direct minimum. The advisory concerns a
+  network-exposed development server. The container copies static build
+  output into the Python stage, not the Vite development server.
+- [semver, moderate](https://github.com/advisories/GHSA-rfgr-cjwv-66j6):
+  update the lint tools' shared dependency from 7.8.5 to 7.8.6 within their
+  existing ranges. No new override is required.
+
+Vite's new minimums also require PostCSS 8.5.32 and Rolldown 1.2.18. The latter
+pins its 15 existing platform bindings at 1.2.18 and `@oxc-project/types` at
+0.156.0. No package was added or removed; the other 352 dependency entries
+are unchanged. Only the manifest and lock hashes are renewed. Static serving,
+reviewed client files, build configuration, SvelteKit use and the exception
+set are unchanged from the preceding source reassessment.
+
+The [new raw audit](../tests/fixtures/frontend-audit/maintenance-20261217-reviewed.json)
+returns **1** with the same four approved SvelteKit advisories and two affected
+package nodes as the December 8 report. Only npm's suggested major upgrade
+changed. The unchanged policy checks pass (**0**); this is not a clean raw
+audit, a new exception or an image publication.
+
+## 0.5.2 draft-bound adoption reassessment
+
+The final client delta passes a signed receipt as an opaque string in the
+existing JSON request body, stores it only with the scoped browser draft and
+uses static messages for conflicts and failures. The server verifies ownership,
+field mapping, revision, current values and a fresh template before returning
+a draft patch. No elapsed-time check, new HTML sink, remote function, form
+action, new dependency or change to static serving is involved. Only the source
+bindings for `api/research.ts`, `ProductResearch.svelte` and `messages.ts` are
+updated relative to the build-tool patch. The pilot exceptions are unchanged.

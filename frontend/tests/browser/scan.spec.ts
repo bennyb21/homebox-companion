@@ -129,7 +129,7 @@ test('reload recovers a UI-created scan and its confirmed edits', async ({ page,
 	await expect(page.getByLabel('Manufacturer')).toHaveValue('Acme Optics');
 });
 
-test('Start Fresh clears the persisted scan created through the UI', async ({ page, api }) => {
+test('Discard draft clears the persisted scan created through the UI', async ({ page, api }) => {
 	api.on('POST', '/api/tools/vision/detect', () => json(detectedItems(['Draft radio'])));
 
 	await createConfirmedScan(page, 'Draft radio');
@@ -137,7 +137,8 @@ test('Start Fresh clears the persisted scan created through the UI', async ({ pa
 
 	await page.reload();
 	await expect(page).toHaveURL(/\/location$/);
-	await page.getByRole('button', { name: 'Start Fresh' }).click();
+	page.once('dialog', (dialog) => dialog.accept());
+	await page.getByRole('button', { name: 'Discard draft' }).click();
 	await expect.poll(async () => readStoredSession(page)).toBeNull();
 
 	await page.reload();

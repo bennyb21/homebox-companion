@@ -47,6 +47,7 @@ async def test_family_research_maps_and_requires_explicit_scoped_adoption(harnes
         review = lookup.json()
         assert review["proposals"][0]["name"] == "Fahrzeugzuordnung"
         adoption = {k: BODY[k] for k in ("draft_id", "revision", "current_values")}
+        adoption["receipt"] = review["receipt"]
         url = f"/api/research/lookups/{review['id']}/apply"
         assert (await client.post(url, json=adoption | {"selected": []})).json()["patch"] == {}
         assert (await client.post(url, json=adoption | {"selected": [0]})).json()["patch"] == {

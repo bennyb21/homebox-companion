@@ -24,7 +24,8 @@
 		};
 	};
 	let items = $state<{ id: string; name: string }[]>([]);
-	let jobs = $state<Job[]>([]);
+	// Keep the initial server values separate from the locally editable proposal objects.
+	let jobs = $state<(Job & { sourceKey?: string })[]>([]);
 	let selected = $state<Record<string, number[]>>({});
 	let itemId = $state('');
 	let busy = $state(false);
@@ -35,15 +36,50 @@
 	onDestroy(() => controller.abort());
 	async function refresh() {
 		const received = await request<Job[]>('/research/jobs', { signal: controller.signal });
-		jobs = received.map((job) => ({
-			...job,
-			result: job.result
-				? { ...job.result, proposals: prepareProposals(job.result.proposals) }
-				: null,
-		}));
-		selected = {};
+		const prior = new Map(jobs.map((job) => [job.id, job]));
+
+		const nextSelected: Record<string, number[]> = {};
+		jobs = received.map((job) => {
+			if (!job.result) return job;
+			const sourceKey =
+				job.state === 'matched'
+					? JSON.stringify([
+							job.item,
+							job.result.proposals.map((p) => [p.target, p.name, p.current, p.value]),
+						])
+					: undefined;
+			const previous = prior.get(job.id);
+			if (sourceKey && previous?.result && previous.sourceKey === sourceKey) {
+				nextSelected[job.id] = selected[job.id] ?? [];
+				return {
+					...job,
+					sourceKey,
+					result: { ...job.result, proposals: previous.result.proposals },
+				};
+			}
+			return {
+				...job,
+				sourceKey,
+				result: { ...job.result, proposals: prepareProposals(job.result.proposals) },
+			};
+		});
+
+		selected = nextSelected;
+	}
+	async function refreshJobs() {
+		if (busy) return;
+		busy = true;
+		try {
+			await refresh();
+			message = '';
+		} catch {
+			message = 'Refresh failed';
+		} finally {
+			busy = false;
+		}
 	}
 	onMount(() => {
+		busy = true;
 		void (async () => {
 			try {
 				await getInitPromise();
@@ -51,6 +87,8 @@
 				await refresh();
 			} catch {
 				message = 'Research jobs unavailable. Capture/save is unaffected.';
+			} finally {
+				busy = false;
 			}
 		})();
 	});
@@ -132,14 +170,8 @@
 		<Button variant="secondary" size="sm" type="button" onclick={newDecision} disabled={busy}
 			>{t('Start a new paid attempt')}</Button
 		>
-		<Button
-			variant="secondary"
-			size="sm"
-			type="button"
-			onclick={() =>
-				refresh().catch(() => {
-					message = 'Refresh failed';
-				})}>{t('Refresh jobs')}</Button
+		<Button variant="secondary" size="sm" type="button" disabled={busy} onclick={refreshJobs}
+			>{t('Refresh jobs')}</Button
 		>
 		<p role="status">{message ? t(message) : ''}</p>
 		{#each jobs as job (job.id)}
@@ -179,6 +211,7 @@
 					<p>{t('Sources:')}</p>
 					<!-- eslint-disable svelte/no-navigation-without-resolve -- Server-validated external citations -->
 					{#each researchSources(job.result.research, job.result.proposals) as source (source.url)}<a
+							class="block wrap-break-word underline"
 							href={source.url}
 							target="_blank"
 							rel="noopener noreferrer">{source.title}</a

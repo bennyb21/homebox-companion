@@ -1,36 +1,42 @@
 <script lang="ts">
 	import { t } from '$lib/i18n/index.svelte';
 
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, untrack, tick } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { request } from '$lib/api/client';
+	import { ApiError, request } from '$lib/api/client';
 	import Button from '$lib/components/Button.svelte';
 	import DiagnosticDetails from '$lib/components/DiagnosticDetails.svelte';
 	import ResearchProposals from '$lib/components/ResearchProposals.svelte';
 	import ResearchNotice from '$lib/components/ResearchNotice.svelte';
-	import { prepareProposals, researchSources, type ResearchProposal } from '$lib/api/research';
+	import { prepareProposals, researchSources, type PendingResearch } from '$lib/api/research';
 	import ResearchProfileSummary from '$lib/components/ResearchProfileSummary.svelte';
-	import { researchOutcome, type ResearchResult, type ResearchItemPatch } from '$lib/api/research';
+	import { researchOutcome, type ResearchItemPatch } from '$lib/api/research';
 	import { fileToDataUrl } from '$lib/services/serialize';
 	import { createUuidV4 } from '$lib/utils/uuid';
 	import type { DeepReadonly, ReviewItem } from '$lib/types';
 	let {
 		item,
+		initial,
+		onpending,
 		onadopt,
 	}: {
 		item: DeepReadonly<ReviewItem>;
+		initial?: PendingResearch;
+		onpending: (reviewId: string, pending?: PendingResearch) => void;
 		onadopt: (patch: Record<string, string>, itemPatch: ResearchItemPatch) => void;
 	} = $props();
-	type Proposal = ResearchProposal;
-	type Review = { id: string; result: ResearchResult; proposals: Proposal[] };
+	type Review = PendingResearch['review'];
+	// The parent keys this editor by reviewId. Restore only this item's original lookup.
+	const restored = untrack(() =>
+		initial?.reviewId === item.reviewId ? $state.snapshot(initial) : undefined
+	);
 	let enabled = $state(false);
 	let busy = $state(false);
 	let message = $state<import('$lib/i18n/messages').MessageKey | ''>('');
-	let review = $state<Review | null>(null);
-	let selected = $state<number[]>([]);
+	let review = $state<Review | null>(restored?.review ?? null);
+	let selected = $state<number[]>(restored?.selected ?? []);
 	let controller: AbortController | null = null;
-	let base = '';
-	let revision = '';
+	let revision = restored?.revision ?? '';
 	const fileIds = new WeakMap<File, string>();
 	function fileId(file: File) {
 		if (!fileIds.has(file)) fileIds.set(file, createUuidV4());
@@ -53,6 +59,29 @@
 			item.compressedAdditionalDataUrls,
 		]);
 	}
+	// File identities are local to this mount. Never make a stale result fresh on reload.
+	let base = untrack(() => (restored && !restored.stale ? snapshot() : ''));
+	let statusElement: HTMLParagraphElement;
+	export function showResult() {
+		statusElement?.scrollIntoView({ block: 'start' });
+	}
+	export function actionState() {
+		return { busy, count: review?.proposals.length ?? 0, selected: selected.length };
+	}
+	$effect(() => {
+		const reviewId = item.reviewId;
+		if (!reviewId) return;
+		const pending = review?.proposals.length
+			? {
+					reviewId,
+					revision,
+					review: $state.snapshot(review),
+					selected: [...selected],
+					stale: base !== snapshot(),
+				}
+			: undefined;
+		untrack(() => onpending(reviewId, pending));
+	});
 	function cancel() {
 		const wasBusy = busy;
 		controller?.abort();
@@ -76,7 +105,7 @@
 			});
 	});
 	async function lookup() {
-		if (busy || !enabled) return;
+		if (busy || !enabled || review?.proposals.length) return;
 		busy = true;
 		review = null;
 		selected = [];
@@ -122,7 +151,12 @@
 				message = 'Draft changed; research was not applied.';
 				return;
 			}
-			review = { ...result, proposals: prepareProposals(result.proposals) };
+			review = {
+				id: result.id,
+				receipt: result.receipt,
+				result: result.result,
+				proposals: prepareProposals(result.proposals),
+			};
 		} catch {
 			if (!active.signal.aborted)
 				message =
@@ -131,12 +165,17 @@
 			if (controller === active) {
 				busy = false;
 				controller = null;
+				// Remove the cancel button before positioning the result below the fixed header.
+				await tick();
+				showResult();
 			}
 		}
 	}
-	async function adopt() {
-		if (!review || busy || snapshot() !== base) {
+	export async function adopt() {
+		if (!review || busy || !selected.length) return;
+		if (snapshot() !== base) {
 			message = 'Draft changed; compare again before adoption.';
+			showResult();
 			return;
 		}
 		busy = true;
@@ -153,6 +192,7 @@
 				body: JSON.stringify({
 					draft_id: item.reviewId,
 					revision,
+					receipt: review.receipt,
 					selected,
 					edits: Object.fromEntries(selected.map((i) => [String(i), review!.proposals[i].value])),
 					current_values: item.custom_fields || {},
@@ -162,13 +202,21 @@
 				onadopt(result.patch, result.item_patch);
 				review = null;
 				message = 'Selected fields adopted into this draft. Saving remains a separate action.';
+			} else if (!active.signal.aborted) {
+				message = 'Draft changed; compare again before adoption.';
 			}
-		} catch {
-			message = 'Review expired or changed. No fields adopted.';
+		} catch (error) {
+			if (!active.signal.aborted)
+				message =
+					error instanceof ApiError && error.status === 409
+						? 'Draft or template changed. Compare the suggestions before continuing.'
+						: 'Could not adopt suggestions. Your edits are still available.';
 		} finally {
 			if (controller === active) {
 				busy = false;
 				controller = null;
+				await tick();
+				showResult();
 			}
 		}
 	}
@@ -177,13 +225,19 @@
 <!-- eslint-disable svelte/no-navigation-without-resolve -- Provider links are validated HTTP(S) display metadata -->
 <div id="product-research" class="space-y-3">
 	<ResearchNotice />
-	<Button
-		variant="secondary"
-		size="sm"
-		type="button"
-		disabled={!enabled || !item.template_id || busy}
-		onclick={lookup}>{t('Research this item')}</Button
-	>
+	{#if review?.proposals.length}
+		<Button variant="secondary" size="sm" type="button" onclick={showResult}
+			>{t('View suggestions')}</Button
+		>
+	{:else}
+		<Button
+			variant="secondary"
+			size="sm"
+			type="button"
+			disabled={!enabled || !item.template_id || busy}
+			onclick={lookup}>{t('Research this item')}</Button
+		>
+	{/if}
 	{#if !enabled}<p>
 			{t('Research is disabled or unavailable. Capture and save remain available.')}
 		</p>{/if}
@@ -192,10 +246,14 @@
 		</p>{/if}
 	<ResearchProfileSummary />
 	<a href={resolve('/research')}>{t('Review saved research jobs')}</a>
-	{#if busy}<Button variant="secondary" size="sm" type="button" onclick={cancel}
+	{#if busy && !review}<Button variant="secondary" size="sm" type="button" onclick={cancel}
 			>{t('Cancel research')}</Button
 		>{/if}
-	<p role="status" class="wrap-break-word text-body-sm text-neutral-200">
+	<p
+		bind:this={statusElement}
+		role="status"
+		class="scroll-mt-24 wrap-break-word text-body-sm text-neutral-200"
+	>
 		{message
 			? t(message)
 			: review
@@ -212,7 +270,12 @@
 				? t('Sources:')
 				: t('No usable provider citations were returned.')}
 			{#each researchSources(review.result, review.proposals) as source (source.url)}
-				<a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>{/each}
+				<a
+					class="block wrap-break-word underline"
+					href={source.url}
+					target="_blank"
+					rel="noopener noreferrer">{source.title}</a
+				>{/each}
 		</p>
 		<ResearchProposals bind:proposals={review.proposals} bind:selected disabled={busy} />
 		{#if review.proposals.length}<Button
@@ -222,7 +285,7 @@
 				disabled={!selected.length || busy}
 				onclick={adopt}>{t('Adopt selected fields')}</Button
 			>{/if}
-		<Button variant="secondary" size="sm" type="button" onclick={cancel}
+		<Button variant="secondary" size="sm" type="button" disabled={busy} onclick={cancel}
 			>{t('Discard suggestions')}</Button
 		>
 	{/if}

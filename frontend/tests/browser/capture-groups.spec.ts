@@ -127,6 +127,9 @@ test('grouping defaults off, regroups photos, resumes mode, and starts fresh off
 	await expect(mode).toBeChecked();
 	await page.getByRole('button', { name: 'Discard entire draft', exact: true }).click();
 	await page.getByRole('button', { name: 'Discard draft', exact: true }).click();
+	// Let the app finish the IndexedDB transaction before selectLocation forces a reload.
+	await expect(page).toHaveURL(/\/location$/);
+	await expect.poll(() => readDrafts(page, 'deployment:user:g1')).toEqual([]);
 	await selectLocation(page);
 	await expect(mode).not.toBeChecked();
 });

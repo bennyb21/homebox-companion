@@ -108,6 +108,12 @@ export const de = {
 	'Current:': 'Bisher:',
 	Proposed: 'Vorschlag',
 	'Adopt selected fields': 'Ausgewählte Felder übernehmen',
+	'View suggestions': 'Vorschläge ansehen',
+	Suggestions: 'Vorschläge',
+	'View {count} suggestion': '{count} Vorschlag ansehen',
+	'View {count} suggestions': '{count} Vorschläge ansehen',
+	'Adopt {count} field': '{count} Feld übernehmen',
+	'Adopt {count} fields': '{count} Felder übernehmen',
 	'Discard suggestions': 'Vorschläge verwerfen',
 	'Close scanner': 'Scanner schließen',
 	'Error code:': 'Fehlercode:',
@@ -119,14 +125,17 @@ export const de = {
 	'Take a photo of the QR code': 'Fotografiere den QR-Code.',
 	'Point your camera at a Homebox location QR code':
 		'Richte die Kamera auf den QR-Code eines Homebox-Standorts.',
-	'Session Recovery Available': 'Sitzung wiederherstellbar',
-	'You were': 'Du warst bei',
-	at: 'in',
+	'Saved draft': 'Gespeicherter Entwurf',
+	'Local draft': 'Lokaler Entwurf',
+	'Last step:': 'Letzter Schritt:',
+	'in progress': 'In Bearbeitung',
 	item: 'Gegenstand',
 	confirmed: 'bestätigt',
 	'Recovering...': 'Wird wiederhergestellt …',
 	'Resume Session': 'Sitzung fortsetzen',
-	'Start Fresh': 'Neu beginnen',
+	'Discard this local draft, including photos and edits?':
+		'Diesen lokalen Entwurf mit allen Fotos und Änderungen verwerfen?',
+	'Could not discard draft.': 'Entwurf konnte nicht verworfen werden.',
 	'Research is currently disabled.': 'Recherche ist derzeit deaktiviert.',
 	'Choose research profile': 'Rechercheprofil wählen',
 	'Edit active research profile': 'Aktives Rechercheprofil bearbeiten',
@@ -637,8 +646,10 @@ export const de = {
 		'Entwurf geändert; vor der Übernahme erneut vergleichen.',
 	'Selected fields adopted into this draft. Saving remains a separate action.':
 		'Ausgewählte Felder im Entwurf übernommen. Speichern bleibt ein eigener Schritt.',
-	'Review expired or changed. No fields adopted.':
-		'Vorschläge abgelaufen oder geändert. Keine Felder übernommen.',
+	'Draft or template changed. Compare the suggestions before continuing.':
+		'Entwurf oder Vorlage geändert. Prüfe die Vorschläge, bevor du fortfährst.',
+	'Could not adopt suggestions. Your edits are still available.':
+		'Übernahme nicht möglich. Deine Änderungen sind noch vorhanden.',
 	'Camera requires HTTPS. Use the upload option below.':
 		'Kamera benötigt HTTPS. Nutze stattdessen den Upload unten.',
 	'Video element not ready. Please try again.':
@@ -850,7 +861,7 @@ export const de = {
 	'New paid attempt selected. Review the item and possible additional costs before enqueueing.':
 		'Neuer kostenpflichtiger Versuch gewählt. Prüfe Gegenstand und mögliche Zusatzkosten vor dem Einreihen.',
 	'Saving…': 'Wird gespeichert …',
-	Saved: 'Gespeichert',
+	Saved: 'Entwurf auf diesem Gerät gespeichert',
 	'Unable to save. Keep this page open and retry.':
 		'Speichern nicht möglich. Seite offen halten und erneut versuchen.',
 	'Back to Summary': 'Zurück zur Zusammenfassung',

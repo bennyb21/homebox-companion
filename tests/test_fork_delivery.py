@@ -21,7 +21,7 @@ def test_fork_identity_and_safe_update_defaults(monkeypatch):
     assert settings.disable_update_check is True
     assert settings.github_repo == "bennyb21/homebox-companion"
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
-    assert project["version"] == "0.5.1"
+    assert project["version"] == "0.5.2"
     frontend = json.loads((ROOT / "frontend/package.json").read_text())
     frontend_lock = json.loads((ROOT / "frontend/package-lock.json").read_text())
     assert frontend["version"] == project["version"]
@@ -40,7 +40,8 @@ def test_readme_quick_start_matches_fork_compose():
     compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
     assert example == compose
     service = compose["services"]["homebox-companion"]
-    assert service["image"].startswith("ghcr.io/bennyb21/homebox-companion:")
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    assert service["image"] == f"ghcr.io/bennyb21/homebox-companion:{version}"
     assert not service["image"].endswith(":latest")
     assert service["platform"] == "linux/amd64"
     assert service["environment"]["HBC_HOMEBOX_API_KEY"] == "${HBC_HOMEBOX_API_KEY:-}"

@@ -24,7 +24,10 @@ BODY: dict = {
 
 
 @pytest.fixture
-def harness():
+def harness(tmp_path, monkeypatch):
+    from homebox_companion.core import persistent_settings
+
+    monkeypatch.setattr(persistent_settings, "SETTINGS_FILE", tmp_path / "settings.yaml")
     app = create_app(Settings(disable_update_check=True))
     gateway = SimpleNamespace(
         access=SimpleNamespace(identity_scope="user1", group_id="group1"),
@@ -137,6 +140,7 @@ async def test_lookup_explicit_adoption_and_fresh_template(harness):
         assert "Condition" not in str(data["proposals"])
         assert app.state.research_provider.research.call_args.args[0].manufacturer is None
         apply_body = {
+            "receipt": data["receipt"],
             "selected": [0],
             "current_values": BODY["current_values"],
             "draft_id": "draft-1",
@@ -158,6 +162,7 @@ async def test_scope_and_user_edits_are_protected(harness):
         assert response.status_code == 200, response.text
         url = f"/api/research/lookups/{response.json()['id']}/apply"
         body = {
+            "receipt": response.json()["receipt"],
             "selected": [0],
             "current_values": {"Specifications": "new manual", "Condition": "keep"},
             "draft_id": "draft-1",
@@ -210,3 +215,49 @@ async def test_real_adapter_business_diagnostic_survives_asgi_without_attestatio
     assert result["result"]["diagnostic"]["code"] == "response_incomplete"
     assert result["result"]["diagnostic"]["request_id"] == "req_0123456789abcdef"
     assert result["proposals"] == [] and len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_completed_lookups_release_capacity_and_first_review_survives_restart(harness):
+    app, gateway = harness
+    gateway.update_item = AsyncMock()
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://test") as client:
+        responses = [await client.post("/api/research/lookups", json=BODY) for _ in range(12)]
+    assert all(r.status_code == 200 for r in responses)
+    assert not app.state.active_lookups
+    first = responses[0].json()
+    assert "Condition" not in first["receipt"] and "AB-123" not in first["receipt"]
+    restarted = create_app(Settings(disable_update_check=True))
+    restarted.dependency_overrides[get_verified_gateway] = lambda: gateway
+    url = f"/api/research/lookups/{first['id']}/apply"
+    body = {k: BODY[k] for k in ("draft_id", "revision", "current_values")} | {
+        "receipt": first["receipt"],
+        "selected": [0],
+        "edits": {"0": "Reviewed steel"},
+    }
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(restarted), base_url="http://test") as client:
+        for invalid in [first["receipt"].replace("Specifications", "Other"), responses[1].json()["receipt"], "invalid"]:
+            assert (await client.post(url, json=body | {"receipt": invalid})).status_code == 404
+        assert (await client.post(url, json=body | {"draft_id": "other"})).status_code == 409
+        assert (await client.post(url, json=body | {"selected": [-1]})).status_code == 400
+        assert (await client.post(url, json=body | {"edits": {"1": "wrong"}})).status_code == 400
+        result = await client.post(url, json=body)
+        assert result.status_code == 200, result.text
+        assert result.json()["patch"] == {"Specifications": "Reviewed steel"}
+        gateway.access.group_id = "group2"
+        gateway.list_groups.return_value.append({"id": "group2"})
+        assert (await client.post(url, json=body)).status_code == 404
+    gateway.update_item.assert_not_awaited()
+    assert app.state.research_provider.research.await_count == 12
+
+
+@pytest.mark.asyncio
+async def test_invalid_key_prevents_paid_lookup(harness, tmp_path):
+    app, _ = harness
+    path = tmp_path / "draft-review.key"
+    path.write_bytes(b"truncated")
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://test") as client:
+        assert (await client.post("/api/research/lookups", json=BODY)).status_code == 503
+    app.state.research_provider.research.assert_not_awaited()
+    assert path.read_bytes() == b"truncated"
+    assert not app.state.active_lookups

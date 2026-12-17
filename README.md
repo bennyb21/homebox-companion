@@ -8,7 +8,7 @@ An independent fork of **[Duelion/homebox-companion](https://github.com/Duelion/
 
 This fork focuses on **native Homebox templates, optional product research, and a German/English capture interface**. It is intended for turning photos of tools, parts, equipment, and other possessions into useful inventory records—not just photo captions.
 
-> An unofficial companion to [Homebox](https://github.com/sysadminsmedia/homebox), not affiliated with the Homebox project. Fork releases and support are separate from the original Companion project; `0.5.1` is a fork version, not an upstream version.
+> An unofficial companion to [Homebox](https://github.com/sysadminsmedia/homebox), not affiliated with the Homebox project. Fork releases and support are separate from the original Companion project; `0.5.2` is a fork version, not an upstream version.
 
 ## What is different in this fork?
 
@@ -40,11 +40,11 @@ Already-saved items can also be selected for research from the research page. Jo
 
 You need a running [Homebox](https://github.com/sysadminsmedia/homebox) instance, Docker Compose, a modern browser, and a provider API key with access to a suitable vision model. OpenAI is the primary provider path; other capture/chat providers are experimental. See [Homebox compatibility](docs/homebox-compatibility.md) for version-specific details.
 
-### Published test image
+### Test image
 
-The current published fork image is **`ghcr.io/bennyb21/homebox-companion:0.5.1`**, for **`linux/amd64`**. The **`garage-test`** tag is a moving test channel; pin `0.5.1` when you want this version. No verified/published ARM64 image or `latest`/`stable` fork tag is advertised here.
+The test image for this version is **`ghcr.io/bennyb21/homebox-companion:0.5.2`** for **`linux/amd64`**. Pin `0.5.2` to stay on this version. **`garage-test`** moves with new test builds. This fork does not advertise an ARM64 image or a `latest`/`stable` tag.
 
-The December dependency maintenance is a source update, **not included in the published 0.5.1 image**. A new image release must be built and published separately; changing source or documentation does not update an existing installation.
+**New in 0.5.2:** Resume a [local draft](docs/research-ui.md#resuming-a-local-draft-052) with its photos, edited suggestions and selection. There is no separate 15-minute window or need to repeat a paid search after restarting Companion. Another scan cannot silently replace the saved draft. This version also includes the December dependency fixes. Publishing a new image does not update an existing installation.
 
 ### Docker Compose
 
@@ -55,7 +55,7 @@ For a new installation, use the repository's [`docker-compose.yml`](docker-compo
 ```yaml
 services:
   homebox-companion:
-    image: ghcr.io/bennyb21/homebox-companion:0.5.1
+    image: ghcr.io/bennyb21/homebox-companion:0.5.2
     platform: linux/amd64
     container_name: homebox-companion
     restart: always
@@ -114,7 +114,7 @@ Settings, model profiles, and logs are shared and accessible through the existin
 ### Where data lives
 
 - **Homebox** stores inventory items, native types/templates, and successfully saved attachments.
-- **`/app/data`** stores Companion model profiles, settings, field preferences, and the saved-item research job database. Keep the volume across container replacement and include it in backups. Saved settings may contain provider credentials.
+- **`/app/data`** stores Companion model profiles, settings, field preferences, the private draft review signing key, and the saved-item research job database. Keep the volume across container replacement and include it in backups. Saved settings may contain provider credentials.
 - **Browser storage** retains capture drafts and original photos for recovery. It is not a server backup or cross-device sync; clearing browser data can remove them.
 
 See [persistent settings](docs/deployment.md#persistent-settings) and the [research backup notes](docs/product-research.md#backup-and-rollback). Run a single application worker for chat and research.

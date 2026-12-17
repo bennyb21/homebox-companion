@@ -40,6 +40,15 @@ export function prepareProposals(proposals: ResearchProposal[]): ResearchProposa
 	}));
 }
 
+/** Local work in progress. Never part of an item submitted to Homebox. */
+export interface PendingResearch {
+	reviewId: string;
+	revision: string;
+	stale: boolean;
+	review: { id: string; receipt: string; result: ResearchResult; proposals: ResearchProposal[] };
+	selected: number[];
+}
+
 export interface ResearchItemPatch {
 	name?: string;
 	description?: string;
