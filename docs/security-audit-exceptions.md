@@ -562,3 +562,29 @@ added. Only fourteen affected client source hashes and two frontend manifest
 and lock hashes are renewed. The latter change only the application version;
 the dependency graph and accepted advisory objects are unchanged. This scoped
 source review neither expands the pilot exceptions nor authorizes publication.
+
+## 2026-12-17 build-tool patches for the 0.5.2 candidate
+
+The full npm audit of the UI commit `91aed0ccccbe4c938e55b3041f2e4cf24d92ed15`
+blocked on two additional advisories. Neither is accepted as an exception:
+
+- [Vite, critical](https://github.com/advisories/GHSA-p4f5-76q4-ffq7): update
+  8.3.5 to 8.3.7 and raise the direct minimum. The advisory concerns a
+  network-exposed development server. The container copies static build
+  output into the Python stage, not the Vite development server.
+- [semver, moderate](https://github.com/advisories/GHSA-rfgr-cjwv-66j6):
+  update the lint tools' shared dependency from 7.8.5 to 7.8.6 within their
+  existing ranges. No new override is required.
+
+Vite's new minimums also require PostCSS 8.5.32 and Rolldown 1.2.18. The latter
+pins its 15 existing platform bindings at 1.2.18 and `@oxc-project/types` at
+0.156.0. No package was added or removed; the other 352 dependency entries
+are unchanged. Only the manifest and lock hashes are renewed. Static serving,
+reviewed client files, build configuration, SvelteKit use and the exception
+set are unchanged from the preceding source reassessment.
+
+The [new raw audit](../tests/fixtures/frontend-audit/maintenance-20261217-reviewed.json)
+returns **1** with the same four approved SvelteKit advisories and two affected
+package nodes as the December 8 report. Only npm's suggested major upgrade
+changed. The unchanged policy checks pass (**0**); this is not a clean raw
+audit, a new exception or an image publication.

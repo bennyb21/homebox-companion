@@ -99,8 +99,9 @@ def test_five_exact_pilot_findings_are_accepted(tmp_path):
     assert check(tmp_path, report, code=0).returncode == 1
 
 
-def test_maintenance_report_accepts_only_four_current_svelte_findings(tmp_path):
-    report = json.loads((FIXTURES / "maintenance-20261208-reviewed.json").read_text())
+@pytest.mark.parametrize("fixture", ["maintenance-20261208-reviewed.json", "maintenance-20261217-reviewed.json"])
+def test_maintenance_report_accepts_only_four_current_svelte_findings(tmp_path, fixture):
+    report = json.loads((FIXTURES / fixture).read_text())
     policy = json.loads((ROOT / "docs/frontend-audit-policy.json").read_text())
     direct = {a["url"]: a for n in report["vulnerabilities"].values() for a in n["via"] if isinstance(a, dict)}
     historical_only = "https://github.com/advisories/GHSA-gcqx-w48m-w2h4"
@@ -369,6 +370,7 @@ def test_malformed_raw_response(tmp_path, content, code):
         ("patched-reviewed.json", 1, 0),
         ("pilot-051-reviewed.json", 1, 0),
         ("maintenance-20261208-reviewed.json", 1, 0),
+        ("maintenance-20261217-reviewed.json", 1, 0),
         ("minimatch-1108-blocked.json", 1, 1),
         ("new-moderate.json", 1, 1),
         ("patched-reviewed.json", 2, 1),
