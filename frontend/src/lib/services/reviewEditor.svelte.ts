@@ -9,6 +9,29 @@ import { workflowLogger as log } from '$lib/utils/logger';
 import { fieldPreferences } from '$lib/api/settings';
 import type { CapturedImage, DeepReadonly, ReviewItem } from '$lib/types';
 
+/** Use the same identifier in review and summary. Never rewrite a template key or value. */
+export function reviewIdentifier(editedItem: DeepReadonly<ReviewItem> | null) {
+	const part = Object.entries(editedItem?.custom_fields ?? {}).find(
+		([key, value]) =>
+			/^(teilenummer|part[ _-]?number(?: \(oem\))?|mpn)$/i.test(key.trim()) && value.trim()
+	);
+	if (part) return { label: part[0], value: part[1], field: `review-cf-${part[0]}`, custom: true };
+	if (editedItem?.model_number)
+		return {
+			label: t('Model Number'),
+			value: editedItem.model_number,
+			field: 'review-model',
+			custom: false,
+		};
+	if (editedItem?.serial_number)
+		return {
+			label: t('Serial Number'),
+			value: editedItem.serial_number,
+			field: 'review-serial',
+			custom: false,
+		};
+}
+
 /** Make an independent form draft while preserving File identity for upload/cache checks. */
 export function copyReviewItem(item: DeepReadonly<ReviewItem>): ReviewItem {
 	return {

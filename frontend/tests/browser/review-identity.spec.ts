@@ -83,3 +83,50 @@ for (const viewport of [
 		await expect(page.locator('#review-model')).toBeFocused();
 	});
 }
+
+test('narrow summary distinguishes long variant names and keeps the selected item when editing', async ({
+	page,
+	api,
+}) => {
+	await page.setViewportSize({ width: 360, height: 740 });
+	const names = [
+		'Drehmomentschlüssel 1/2 Zoll, 20–100 Nm',
+		'Drehmomentschlüssel 1/2 Zoll, 60–300 Nm',
+	];
+	api.on('POST', '/api/tools/vision/detect', () =>
+		json({
+			items: names.map((name, i) => ({
+				name,
+				quantity: 1,
+				manufacturer: 'Musterwerk',
+				model_number: `MX-${i}`,
+				custom_fields: i ? { 'Part number (OEM)': '0007-SYN-B' } : {},
+			})),
+		})
+	);
+	await selectLocation(page);
+	await uploadPhoto(page);
+	await analyzePhotos(page);
+	for (const name of names) {
+		await expect(page.locator('#review-name')).toHaveValue(name);
+		await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+	}
+	await expect(page).toHaveURL(/\/summary$/);
+	for (const name of names) {
+		const title = page.getByRole('heading', { name, exact: true });
+		await expect(title).toBeVisible();
+		await page.evaluate(() => document.fonts.ready);
+		expect(
+			await title.evaluate(
+				(node) => node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight
+			)
+		).toBe(true);
+	}
+	await expect(page.getByText('Musterwerk', { exact: true })).toHaveCount(2);
+	await expect(page.getByText('Model Number: MX-0', { exact: true })).toBeVisible();
+	await expect(page.getByText('Part number (OEM): 0007-SYN-B', { exact: true })).toBeVisible();
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+	await page.getByRole('button', { name: 'Edit item', exact: true }).nth(1).click();
+	await expect(page.locator('#review-name')).toHaveValue(names[1]);
+	expect(api.requests.filter((r) => r.method() !== 'GET')).toHaveLength(1);
+});

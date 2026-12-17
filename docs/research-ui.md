@@ -18,6 +18,12 @@ Turning the switch on splits the photos into individual items, not multiple obje
 
 **Saved photo quality — not AI input** expands storage-quality and close-up guidance. Changing stored photo quality does not promise more detail in AI input.
 
+## Identifying similar items
+
+Before submitting, compare the full item names, photos and quantities. The summary shows the manufacturer and part number when available, falling back to the model or serial number for identification. You can reopen an item to edit it without starting a new analysis.
+
+For saved-item research, repeated names in the list show the asset ID and parent name when available. This may be a location or a container, not a full location path. If the labels still match, a distinguishing item ID is shown. These hints come from the listing; selecting an item does not start a search. The job still uses the original item ID.
+
 ## Resuming a local draft (0.5.2)
 
 When a recoverable draft exists in this browser for the current account and

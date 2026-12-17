@@ -47,7 +47,7 @@ from test_research_citation_contract import cited_response
 from homebox_companion.core import config
 from homebox_companion.core import persistent_settings as ps
 from server.app import create_app
-from server.dependencies import get_verified_gateway, require_auth
+from server.dependencies import get_gateway, get_verified_gateway, require_auth
 
 TYPE = "00000000-0000-4000-8000-000000000010"
 TEMPLATE = "00000000-0000-4000-8000-000000000020"
@@ -95,6 +95,23 @@ async def main():
         access=SimpleNamespace(identity_scope="user1", group_id="g1"),
         list_groups=AsyncMock(return_value=[{"id": "g1"}]),
         get_current_user=AsyncMock(return_value={"id": "user1"}),
+        list_items=AsyncMock(
+            return_value={
+                "items": [
+                    {
+                        **item,
+                        "assetId": "000-042",
+                        "parent": {"name": "Box A"},
+                    },
+                    {
+                        "id": "item-2",
+                        "name": item["name"],
+                        "assetId": "000-043",
+                        "parent": {"name": "Box B"},
+                    },
+                ]
+            }
+        ),
         get_item=AsyncMock(side_effect=lambda _: deepcopy(item)),
         get_capture_profile=AsyncMock(
             return_value={
@@ -104,6 +121,7 @@ async def main():
         ),
         update_item=AsyncMock(side_effect=AssertionError("No automatic inventory mutation")),
     )
+    app.dependency_overrides[get_gateway] = lambda: gateway
     app.dependency_overrides[get_verified_gateway] = lambda: gateway
     app.dependency_overrides[require_auth] = lambda: None
     scenario = "matched"

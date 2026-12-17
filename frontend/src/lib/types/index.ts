@@ -48,6 +48,8 @@ export interface ItemSummary {
 	name: string;
 	quantity: number;
 	thumbnailId?: string | null;
+	assetId?: string | null;
+	parentName?: string | null;
 }
 
 /** Core item fields shared across all item types */

@@ -4,7 +4,11 @@
 	import { onNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { onMount, onDestroy, untrack, tick } from 'svelte';
-	import { ReviewEditor, copyReviewItem } from '$lib/services/reviewEditor.svelte';
+	import {
+		ReviewEditor,
+		copyReviewItem,
+		reviewIdentifier,
+	} from '$lib/services/reviewEditor.svelte';
 	import { getConfig } from '$lib/api/settings';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { scanWorkflow } from '$lib/workflows/scan.svelte';
@@ -84,29 +88,7 @@
 	let showThumbnailEditor = $state(false);
 	let previewOpen = $state(false);
 	const destination = $derived(workflow.state.locationPath || workflow.state.locationName);
-	// Navigation only. Keep the actual key, label and value from the template.
-	const identifier = $derived.by(() => {
-		const part = Object.entries(editedItem?.custom_fields ?? {}).find(
-			([key, value]) =>
-				/^(teilenummer|part[ _-]?number(?: \(oem\))?|mpn)$/i.test(key.trim()) && value.trim()
-		);
-		if (part)
-			return { label: part[0], value: part[1], field: `review-cf-${part[0]}`, custom: true };
-		if (editedItem?.model_number)
-			return {
-				label: t('Model Number'),
-				value: editedItem.model_number,
-				field: 'review-model',
-				custom: false,
-			};
-		if (editedItem?.serial_number)
-			return {
-				label: t('Serial Number'),
-				value: editedItem.serial_number,
-				field: 'review-serial',
-				custom: false,
-			};
-	});
+	const identifier = $derived(reviewIdentifier(editedItem));
 	async function editIdentifier() {
 		if (!identifier) return;
 		const { field, custom } = identifier;

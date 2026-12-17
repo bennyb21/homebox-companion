@@ -2,6 +2,7 @@
 	import { t } from '$lib/i18n/index.svelte';
 
 	import { onMount, onDestroy } from 'svelte';
+	import type { ItemSummary } from '$lib/types';
 	import { request } from '$lib/api/client';
 	import Button from '$lib/components/Button.svelte';
 	import DiagnosticDetails from '$lib/components/DiagnosticDetails.svelte';
@@ -23,11 +24,35 @@
 			proposals: Proposal[];
 		};
 	};
-	let items = $state<{ id: string; name: string }[]>([]);
+	let items = $state<ItemSummary[]>([]);
+	// Labels are for display only. Selections, job actions and payloads stay keyed by ID.
+	const labels = $derived.by(() => {
+		const byName = Object.groupBy(items, (item) => item.name.trim().toLowerCase());
+		const choices = items.map((item) => {
+			const name = item.name.trim().toLowerCase();
+			if (byName[name]?.length === 1 && name) return { id: item.id, label: item.name };
+			const label = [item.name, item.assetId, item.parentName].filter(Boolean).join(' · ');
+			return { id: item.id, label };
+		});
+		const byLabel = Object.groupBy(choices, (choice) => choice.label.trim().toLowerCase());
+		return new Map(
+			choices.map(({ id, label }) => {
+				const matches = byLabel[label.trim().toLowerCase()];
+				if (!label) return [id, id];
+				if (!matches || matches.length === 1) return [id, label];
+				const suffix = id.slice(-8);
+				const key = matches.some((other) => other.id !== id && other.id.endsWith(suffix))
+					? id
+					: suffix;
+				return [id, `${label} · ${key}`];
+			})
+		);
+	});
 	// Keep the initial server values separate from the locally editable proposal objects.
 	let jobs = $state<(Job & { sourceKey?: string })[]>([]);
 	let selected = $state<Record<string, number[]>>({});
 	let itemId = $state('');
+	const selectedItem = $derived(items.find((item) => item.id === itemId));
 	let busy = $state(false);
 	let message = $state<import('$lib/i18n/messages').MessageKey | ''>('');
 	let idempotency = createUuidV4();
@@ -157,12 +182,18 @@
 		<ResearchProfileSummary returnTo="research" />
 		<ResearchNotice />
 		<label
-			>{t('Saved item')}<select aria-label={t('Saved item')} class="input mt-2" bind:value={itemId}
+			>{t('Saved item')}<select
+				aria-label={t('Saved item')}
+				class="input mt-2 w-full min-w-0"
+				bind:value={itemId}
 				><option value="">{t('Select item')}</option>{#each items as item (item.id)}<option
-						value={item.id}>{item.name}</option
+						value={item.id}>{labels.get(item.id)}</option
 					>{/each}</select
 			></label
 		>
+		{#if selectedItem && labels.get(itemId) !== selectedItem.name}
+			<p class="text-body-sm text-neutral-300 wrap-anywhere">{labels.get(itemId)}</p>
+		{/if}
 
 		<Button variant="secondary" size="sm" type="button" onclick={create} disabled={busy || !itemId}
 			>{t('Research this item')}</Button
@@ -176,7 +207,7 @@
 		<p role="status">{message ? t(message) : ''}</p>
 		{#each jobs as job (job.id)}
 			<section>
-				<h2>{items.find((item) => item.id === job.item)?.name || job.item}</h2>
+				<h2 class="font-semibold wrap-anywhere">{labels.get(job.item) || job.item}</h2>
 				{#if !job.result?.research || job.state !== job.result.research.status}<p>
 						{researchJobState(job.state)}
 					</p>{/if}

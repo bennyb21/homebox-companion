@@ -32,7 +32,7 @@ export const de = {
 	Photo: 'Foto',
 	'Main navigation': 'Hauptnavigation',
 	'Item type': 'Gegenstandstyp',
-	'Default (no capture profile)': 'Standard (ohne Erfassungsprofil)',
+	'Default (no capture profile)': 'Ohne Profil',
 	'Automatic suggestion': 'Automatischer Vorschlag',
 	'Unavailable selected type — select again': 'Gewählter Typ nicht verfügbar – erneut auswählen',
 	'Native text templates only. Automatic suggestions add one extraction call per object with fields; uncertain choices require an explicit type and retry. Manual selection takes precedence.':
