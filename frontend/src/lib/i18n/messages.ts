@@ -32,7 +32,7 @@ export const de = {
 	Photo: 'Foto',
 	'Main navigation': 'Hauptnavigation',
 	'Item type': 'Gegenstandstyp',
-	'Default (no capture profile)': 'Standard (ohne Erfassungsprofil)',
+	'Default (no capture profile)': 'Ohne Profil',
 	'Automatic suggestion': 'Automatischer Vorschlag',
 	'Unavailable selected type — select again': 'Gewählter Typ nicht verfügbar – erneut auswählen',
 	'Native text templates only. Automatic suggestions add one extraction call per object with fields; uncertain choices require an explicit type and retry. Manual selection takes precedence.':
@@ -106,8 +106,8 @@ export const de = {
 	'Cancel research': 'Recherche abbrechen',
 	Adopt: 'Übernehmen',
 	'Current:': 'Bisher:',
+	'Show current value': 'Bisherigen Wert anzeigen',
 	Proposed: 'Vorschlag',
-	'Adopt selected fields': 'Ausgewählte Felder übernehmen',
 	'View suggestions': 'Vorschläge ansehen',
 	Suggestions: 'Vorschläge',
 	'View {count} suggestion': '{count} Vorschlag ansehen',
@@ -409,8 +409,8 @@ export const de = {
 		'Analyseergebnisse und manuelle Änderungen verwerfen?',
 	'Capture Items - Homebox Companion': 'Gegenstände erfassen - Homebox Companion',
 	'Capture Items': 'Gegenstände erfassen',
-	'Your analyzed photos are shown below. Return to Review to continue with your saved edits.':
-		'Die analysierten Fotos stehen unten. Unter „Prüfen“ kannst du mit deinen gespeicherten Änderungen fortfahren.',
+	'These are your original photos. Return to your draft to keep editing.':
+		'Hier siehst du die ursprünglichen Fotos. Zum Bearbeiten gehst du zurück zum Entwurf.',
 	'Change photos or analysis options': 'Fotos oder Analyseoptionen ändern',
 	'Item photo': 'Gegenstandsfoto',
 	'Saved photo quality — not AI input': 'Fotoqualität beim Speichern – nicht für KI-Eingaben',
@@ -426,8 +426,8 @@ export const de = {
 	'Inside:': 'Innerhalb von:',
 	'Some Images Failed to Analyze': 'Einige Bilder konnten nicht analysiert werden',
 	of: 'von',
-	'image(s) could not be processed. You can retry the failed images, continue with the successful ones, or remove the failed images.':
-		'Bildern konnten nicht verarbeitet werden. Du kannst diese erneut versuchen oder entfernen oder mit den erfolgreichen Bildern fortfahren.',
+	'photo groups need review. Fill in the missing items manually or retry their analysis.':
+		'Fotogruppen ohne Ergebnis. Du kannst die fehlenden Gegenstände selbst ausfüllen oder die Analyse erneut starten.',
 	succeeded: 'erfolgreich',
 	failed: 'fehlgeschlagen',
 	'items detected': 'Gegenstände erkannt',
@@ -567,6 +567,8 @@ export const de = {
 	'Product information and associated photos are sent to OpenAI. Only selected suggestions are adopted; saving is a separate action.':
 		'Produktinformationen und zugehörige Fotos werden an OpenAI gesendet. Nur ausgewählte Vorschläge werden übernommen; Speichern ist ein eigener Schritt.',
 	'Unchanged fields (': 'Unveränderte Felder (',
+	'Previous item': 'Voriges Teil',
+	'{selected} of {total} selected': '{selected} von {total} ausgewählt',
 	'Select all': 'Alles auswählen',
 	'Select all proposals, including unchanged fields':
 		'Alle Vorschläge auswählen, einschließlich unveränderter Felder',
@@ -823,6 +825,14 @@ export const de = {
 	'Hide password': 'Passwort verbergen',
 	'Show password': 'Passwort anzeigen',
 	'Signing in...': 'Anmeldung läuft …',
+	'Photo for item {item}': 'Foto zu Teil {item}',
+	'Next item': 'Nächstes Teil',
+	'Upload to item {item}': 'Upload zu Teil {item}',
+	'Upload as new item': 'Upload als neues Teil',
+	'Turning this on splits all groups into individual photos.':
+		'Einschalten trennt alle Fotogruppen in einzelne Gegenstände.',
+	'Turning this off groups all photos into one item.':
+		'Ausschalten fasst alle Fotos zu einem Gegenstand zusammen.',
 	'Multiple photos of one item': 'Mehrere Fotos eines Gegenstands',
 	'Each photo creates one item, not multiple objects within a photo.':
 		'Jedes Foto erzeugt einen Gegenstand, nicht mehrere Objekte innerhalb eines Fotos.',
@@ -836,6 +846,10 @@ export const de = {
 	'Return to Review': 'Zurück zur Prüfung',
 	'Reanalyze with AI': 'Mit KI neu analysieren',
 	'Analyze with AI': 'Mit KI analysieren',
+	'Fill in manually': 'Ohne KI ausfüllen',
+	'Fill in missing items': 'Fehlende Teile selbst ausfüllen',
+	'Template changed. Select the item type again.':
+		'Vorlage geändert. Wähle den Gegenstandstyp erneut aus.',
 	'Unable to read this image.': 'Bild nicht lesbar.',
 	'Resume or explicitly discard the retained upload draft first.':
 		'Setze zuerst den gespeicherten Upload-Entwurf fort oder verwirf ihn ausdrücklich.',

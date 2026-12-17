@@ -54,10 +54,10 @@ export class CaptureService {
 	}
 
 	/** Add a photo in selection order to this session's grouping. */
-	addImage(image: CapturedImage): void {
-		if (!this.oneItemPerPhoto && this.images.length) {
+	addImage(image: CapturedImage, startGroup = false): void {
+		if (!startGroup && !this.oneItemPerPhoto && this.images.length) {
 			this.addAdditionalImages(
-				0,
+				this.images.length - 1,
 				[image.file, ...(image.additionalFiles ?? [])],
 				[image.dataUrl, ...(image.additionalDataUrls ?? [])]
 			);

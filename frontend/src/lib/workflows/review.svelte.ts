@@ -143,12 +143,29 @@ export class ReviewService {
 	// NAVIGATION
 	// =========================================================================
 
-	/** Navigate to previous item */
+	// Keep edits as a working copy, not a second confirmation or an undoable deletion.
+	private keepCurrentDraft(): void {
+		if (this.activeDraft)
+			this._detectedItems[this._currentReviewIndex] = copyReviewItem(this.activeDraft);
+	}
+
 	previousItem(): void {
+		if (!this.hasPrevious) return;
+		this.keepCurrentDraft();
 		this.discardDraft();
-		if (this._currentReviewIndex > 0) {
-			this._currentReviewIndex--;
+		this._currentReviewIndex--;
+		const previous = this._confirmedItems.find(
+			(row) => row.reviewId === this.currentItem?.reviewId
+		);
+		if (previous) {
+			const draft: ReviewItem & { confirmed?: boolean } = copyReviewItem(previous);
+			delete draft.confirmed;
+			this._activeDraft = draft;
+			this._confirmedItems = this._confirmedItems.filter(
+				(row) => row.reviewId !== previous.reviewId
+			);
 		}
+		this.beginDraft();
 	}
 
 	/** Navigate to next item */
@@ -240,11 +257,12 @@ export class ReviewService {
 	 * @returns 'next' if moved to next item, 'complete' if no more items, 'empty' if nothing confirmed
 	 */
 	skipCurrentItem(): 'next' | 'complete' | 'empty' {
-		this.discardDraft();
 		if (this.hasNext) {
+			this.keepCurrentDraft();
 			this.nextItem();
 			return 'next';
 		}
+		this.discardDraft();
 
 		// Last item - check if anything was confirmed
 		if (this._confirmedItems.length === 0) {

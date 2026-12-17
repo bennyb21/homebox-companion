@@ -32,6 +32,28 @@ const row = (reviewId) => ({
 });
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
+test('reopening a reviewed item preserves both drafts and withdraws only its own confirmation', () => {
+	const review = new ReviewService();
+	const items = ['first', 'middle', 'last'].map(row);
+	review.setDetectedItems(items);
+	review.confirmCurrentItem(items[0]);
+	review.confirmCurrentItem({ ...items[1], name: 'Corrected' });
+	review.beginDraft();
+	review.updateDraft({ custom_fields: { Code: '0009' } }, 'last');
+	review.previousItem();
+	assert.equal(review.activeDraft.name, 'Corrected');
+	assert.equal(review.activeDraft.originalFile, items[1].originalFile);
+	assert.equal(review.activeDraft.additionalImages[0], items[1].additionalImages[0]);
+	assert.equal(review.activeDraft.confirmed, undefined);
+	assert.deepEqual(plain(review.confirmedItems.map((item) => item.reviewId)), ['first']);
+	assert.equal(review.removedItems.length, 0);
+	review.skipCurrentItem();
+	review.beginDraft();
+	assert.equal(review.activeDraft.custom_fields.Code, '0009');
+	review.confirmCurrentItem(review.activeDraft);
+	assert.deepEqual(plain(review.confirmedItems.map((item) => item.reviewId)), ['first', 'last']);
+});
+
 for (const method of ['confirmCurrentItem', 'confirmAllRemainingItems']) {
 	test(`${method} applies a focused middle-row draft without reordering or losing photos`, () => {
 		const review = new ReviewService();

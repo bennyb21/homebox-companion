@@ -12,9 +12,23 @@ event-created errors/toasts retain their original language until a new event.
 
 ## Photo grouping
 
-The **One item per photo** sliding switch starts off for a new session. Off means **Multiple photos of one item**: all selected views are grouped and analyzed together. On means one item per photo, not object splitting inside each image. The visible item/photo count reflects the groups. Resuming a draft retains its mode. Existing analysis must be explicitly discarded before changing inputs; navigation alone never reanalyzes.
+The **One item per photo** switch starts off. Photos are grouped by item. After the first photo, use **Photo for item …** for another angle or **Next item** to photograph a different object. Uploads work the same way: **Upload as new item** starts one new group for the selected views, not one group per file. Use the options on an earlier card to add a detail there. Cancelling the picker creates no empty item. Each group is analyzed together or can be filled in manually.
+
+Turning the switch on splits the photos into individual items, not multiple objects within a photo. Turning it off combines the photos again when capture settings are compatible. The item/photo count reflects the groups. Resuming a draft retains its mode and groups. Existing analysis must be explicitly discarded before changing inputs; navigation alone never reanalyzes.
 
 **Saved photo quality — not AI input** expands storage-quality and close-up guidance. Changing stored photo quality does not promise more detail in AI input.
+
+## Identifying similar items
+
+Before submitting, compare the full item names, photos and quantities. The summary shows the manufacturer and part number when available, falling back to the model or serial number for identification. You can reopen an item to edit it without starting a new analysis.
+
+For saved-item research, repeated names in the list show the asset ID and parent name when available. This may be a location or a container, not a full location path. If the labels still match, a distinguishing item ID is shown. These hints come from the listing; selecting an item does not start a search. The job still uses the original item ID.
+
+## Comparing suggestions and stepping back
+
+Check the item name and part, model or serial number above the draft suggestions. Tap a suggestion's heading to select it, or edit the value separately. The count includes folded unchanged fields. Expand **Show current value** to compare a long original text. Sources follow the comparison; open a link to check its origin. Selecting a field does not adopt it.
+
+During a batch, **Previous item** reopens the preceding item with its edits and keeps the current draft. Reopening withdraws that item's earlier confirmation: confirm it again or skip it to leave it out of the summary. Resolve open suggestions first by adopting or discarding them. Moving between items neither repeats research nor submits to Homebox.
 
 ## Resuming a local draft (0.5.2)
 

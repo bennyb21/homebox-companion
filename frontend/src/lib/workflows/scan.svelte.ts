@@ -16,6 +16,7 @@ import { t } from '$lib/i18n/index.svelte';
  */
 
 import type { PendingResearch } from '$lib/api/research';
+import { prepareManualItems } from '$lib/services/reviewEditor.svelte';
 import { fileToDataUrl } from '$lib/services/serialize';
 import { itemValidationError } from '$lib/utils/itemValidation';
 import { workflowLogger as log } from '$lib/utils/logger';
@@ -501,9 +502,9 @@ class ScanWorkflow {
 	// =========================================================================
 
 	/** Add a captured image */
-	addImage(image: CapturedImage): void {
+	addImage(image: CapturedImage, startGroup = false): void {
 		if (!this.canChangeInputs) return;
-		this.captureService.addImage(image);
+		this.captureService.addImage(image, startGroup);
 	}
 
 	/** Remove an image by index */
@@ -522,7 +523,10 @@ class ScanWorkflow {
 			>
 		>
 	): void {
-		if (!this.canChangeInputs) return;
+		// Only groups with no result may be corrected before a retry / manual fallback.
+		const missing =
+			this._status === 'partial_analysis' && this.analysisService.imageStatuses[index] === 'failed';
+		if (!this.canChangeInputs && !missing) return;
 		this.captureService.updateImageOptions(index, { ...options, separateItems: false });
 	}
 
@@ -560,6 +564,50 @@ class ScanWorkflow {
 	// =========================================================================
 	// ANALYSIS (delegated to AnalysisService)
 	// =========================================================================
+
+	/** Fill only gaps in the current capture. Profile reads must not outlive their inputs. */
+	async startManualReview(signal: AbortSignal): Promise<boolean> {
+		const status = this._status;
+		const images = this.captureService.images;
+		const location = this._locationId;
+		const scope = captureSessionScope();
+		const generation = this.contextGeneration;
+		const attempt = this._analysisAttemptId;
+		if (
+			!location ||
+			!scope ||
+			!images.length ||
+			this.captureLocked ||
+			!(status === 'partial_analysis' || (status === 'capturing' && !this.hasAnalysisResults))
+		)
+			return false;
+		const current = () =>
+			!signal.aborted &&
+			generation === this.contextGeneration &&
+			location === this._locationId &&
+			JSON.stringify(captureSessionScope()) === JSON.stringify(scope) &&
+			attempt === this._analysisAttemptId &&
+			status === this._status &&
+			images === this.captureService.images;
+		try {
+			const items = await prepareManualItems(images, this.reviewService.detectedItems, signal);
+			if (!current()) return false;
+			this.reviewService.setDetectedItems(items);
+			this.analysisService.clearProgress();
+			this.analysisService.imageStatuses = {};
+			this.analysisStale = false;
+			this._error = null;
+			this._status = 'reviewing';
+			await this.persistAsync();
+			return (
+				!signal.aborted && generation === this.contextGeneration && this._status === 'reviewing'
+			);
+		} catch (error) {
+			if (current())
+				this._error = error instanceof Error ? error.message : t('Could not load item types:');
+			return false;
+		}
+	}
 
 	/** Start image analysis - coordinates with AnalysisService */
 	async startAnalysis(): Promise<void> {
@@ -858,9 +906,16 @@ class ScanWorkflow {
 		this.reviewService.updateCurrentItem(updates);
 	}
 
-	/** Navigate to previous item */
-	previousItem(): void {
+	async previousItem(): Promise<void> {
+		if (
+			this._status !== 'reviewing' ||
+			this.captureLocked ||
+			this.pendingResearch ||
+			!this.reviewService.hasPrevious
+		)
+			return;
 		this.reviewService.previousItem();
+		await this.persistAsync();
 	}
 
 	/** Navigate to next item */

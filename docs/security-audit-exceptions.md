@@ -599,3 +599,13 @@ a draft patch. No elapsed-time check, new HTML sink, remote function, form
 action, new dependency or change to static serving is involved. Only the source
 bindings for `api/research.ts`, `ProductResearch.svelte` and `messages.ts` are
 updated relative to the build-tool patch. The pilot exceptions are unchanged.
+
+## 0.6.0 mobile capture and review
+
+The static client groups photos, supports manual review and compares fields
+before adoption. Citation links allow only absolute HTTP(S) addresses, use
+text interpolation and open with `noopener noreferrer`. The listing adds
+asset ID and parent name from the authorized Homebox response. No new
+remote functions, server-side rendering, HTML injection, provider calls on
+navigation or dependency changes. Reviewed source hashes include the shared
+source list and version-only manifest edits; the pilot exceptions do not change.

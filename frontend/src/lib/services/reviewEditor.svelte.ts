@@ -1,11 +1,36 @@
 import { t } from '$lib/i18n/index.svelte';
+import { SvelteMap } from 'svelte/reactivity';
 import { vision } from '$lib/api/vision';
 import { request as apiRequest } from '$lib/api/client';
 import { authStore } from '$lib/stores/auth.svelte';
 import { tagStore } from '$lib/stores/tags.svelte';
 import { showToast } from '$lib/stores/ui.svelte';
 import { workflowLogger as log } from '$lib/utils/logger';
-import type { DeepReadonly, ReviewItem } from '$lib/types';
+import { fieldPreferences } from '$lib/api/settings';
+import type { CapturedImage, DeepReadonly, ReviewItem } from '$lib/types';
+
+/** Use the same identifier in review and summary. Never rewrite a template key or value. */
+export function reviewIdentifier(editedItem: DeepReadonly<ReviewItem> | null) {
+	const part = Object.entries(editedItem?.custom_fields ?? {}).find(
+		([key, value]) =>
+			/^(teilenummer|part[ _-]?number(?: \(oem\))?|mpn)$/i.test(key.trim()) && value.trim()
+	);
+	if (part) return { label: part[0], value: part[1], field: `review-cf-${part[0]}`, custom: true };
+	if (editedItem?.model_number)
+		return {
+			label: t('Model Number'),
+			value: editedItem.model_number,
+			field: 'review-model',
+			custom: false,
+		};
+	if (editedItem?.serial_number)
+		return {
+			label: t('Serial Number'),
+			value: editedItem.serial_number,
+			field: 'review-serial',
+			custom: false,
+		};
+}
 
 /** Make an independent form draft while preserving File identity for upload/cache checks. */
 export function copyReviewItem(item: DeepReadonly<ReviewItem>): ReviewItem {
@@ -20,6 +45,76 @@ export function copyReviewItem(item: DeepReadonly<ReviewItem>): ReviewItem {
 		custom_fields: item.custom_fields ? { ...item.custom_fields } : item.custom_fields,
 		duplicate_match: item.duplicate_match ? { ...item.duplicate_match } : item.duplicate_match,
 	};
+}
+
+/** Read the same native text defaults for both manual entry and a type change. */
+async function profileDefaults(entityTypeId: string, signal: AbortSignal) {
+	const profile = await apiRequest<{
+		entity_type: { id: string };
+		template: {
+			id: string;
+			fields: { name: string; type: string; textValue?: string }[];
+		} | null;
+	}>(`/capture-profiles/${encodeURIComponent(entityTypeId)}`, { signal });
+	signal.throwIfAborted();
+	const fields = profile.template?.fields ?? [];
+	if (profile.entity_type.id !== entityTypeId || fields.some((field) => field.type !== 'text'))
+		throw new Error(
+			t('Unsupported profile: only native text fields are supported. Draft unchanged.')
+		);
+	const defaults = Object.fromEntries(fields.map((field) => [field.name, field.textValue ?? '']));
+	if (Object.keys(defaults).length !== fields.length)
+		throw new Error(t('Ambiguous duplicate template field names. Draft unchanged.'));
+	return {
+		entity_type_id: entityTypeId,
+		template_id: profile.template?.id ?? null,
+		custom_fields: defaults,
+	};
+}
+
+/** Each missing group becomes one unnamed draft. Never resend photos or replace a successful detection. */
+export async function prepareManualItems(
+	images: CapturedImage[],
+	existing: ReviewItem[],
+	signal: AbortSignal
+): Promise<ReviewItem[]> {
+	const profiles = new SvelteMap<string, ReturnType<typeof profileDefaults>>();
+	const tags = fieldPreferences
+		.get(signal)
+		.then(async ({ default_tag_id }) => {
+			if (!default_tag_id || signal.aborted) return [];
+			await tagStore.fetchTags();
+			return tagStore.validateIds([default_tag_id]);
+		})
+		.catch(() => []); // Default tags are best effort, as for photo analysis.
+	const groups = await Promise.all(
+		images.map(async (image, sourceImageIndex) => {
+			const detected = existing.filter((item) => item.sourceImageIndex === sourceImageIndex);
+			if (detected.length) return detected;
+			const type = image.entity_type_id;
+			let profile;
+			if (type && type !== '__auto__') {
+				if (!profiles.has(type)) profiles.set(type, profileDefaults(type, signal));
+				profile = await profiles.get(type)!;
+				if (profile.template_id !== (image.template_id ?? null))
+					throw new Error(t('Template changed. Select the item type again.'));
+			}
+			return [
+				{
+					...profile,
+					name: '',
+					quantity: 1,
+					description: image.extraInstructions,
+					asset_id: image.assetId,
+					tag_ids: await tags,
+					sourceImageIndex,
+					originalFile: image.file,
+					additionalImages: image.additionalFiles ?? [],
+				},
+			];
+		})
+	);
+	return groups.flat();
 }
 
 /** Page-scoped correction requests; discarded responses cannot affect another review or account. */
@@ -57,29 +152,9 @@ export class ReviewEditor {
 			authStore.verifiedScope?.contextId === scope?.contextId &&
 			authStore.verifiedScope?.groupId === scope?.groupId;
 		try {
-			const profile = await apiRequest<{
-				entity_type: { id: string };
-				template: {
-					id: string;
-					fields: { name: string; type: string; textValue?: string }[];
-				} | null;
-			}>(`/capture-profiles/${encodeURIComponent(entityTypeId)}`, { signal: controller.signal });
+			const profile = await profileDefaults(entityTypeId, controller.signal);
 			if (!valid()) return false;
-			const fields = profile.template?.fields ?? [];
-			if (profile.entity_type.id !== entityTypeId || fields.some((field) => field.type !== 'text'))
-				throw new Error(
-					t('Unsupported profile: only native text fields are supported. Draft unchanged.')
-				);
-			const defaults = Object.fromEntries(
-				fields.map((field) => [field.name, field.textValue ?? ''])
-			);
-			if (Object.keys(defaults).length !== fields.length)
-				throw new Error(t('Ambiguous duplicate template field names. Draft unchanged.'));
-			apply({
-				entity_type_id: entityTypeId,
-				template_id: profile.template?.id ?? null,
-				custom_fields: { ...defaults, ...currentFields() },
-			});
+			apply({ ...profile, custom_fields: { ...profile.custom_fields, ...currentFields() } });
 			showToast(
 				t(
 					'Type changed. Existing values are preserved, including fields outside the new template.'

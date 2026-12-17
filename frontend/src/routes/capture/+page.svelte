@@ -49,6 +49,9 @@
 
 	let fileInput = $state<HTMLInputElement>();
 	let cameraInput = $state<HTMLInputElement>();
+	const imageTypes = 'image/jpeg,image/png,image/jpg,image/webp,image/gif,image/heic,image/heif';
+	let nextCamera = $state<HTMLInputElement>();
+	let nextUpload = $state<HTMLInputElement>();
 
 	// Local UI state (not workflow state)
 	let expandedImages = new SvelteSet<number>();
@@ -56,6 +59,8 @@
 	let additionalCameraInputs: { [key: number]: HTMLInputElement } = {};
 	let analysisAnimationComplete = $state(false);
 	let isStartingAnalysis = $state(false);
+	let manualRequest = $state<AbortController | null>(null);
+	let importing = $state(0);
 	let scrollTimeout: number | null = null;
 	let disposed = false;
 
@@ -113,6 +118,7 @@
 	let images = $derived(workflow.state.images);
 	let status = $derived(workflow.state.status);
 	let isAnalyzing = $derived(status === 'analyzing');
+	const inputsLocked = $derived(isAnalyzing || !!manualRequest || status === 'partial_analysis');
 	let progress = $derived(workflow.state.analysisProgress);
 	let imageStatuses = $derived(workflow.state.imageStatuses);
 	let locationPath = $derived(workflow.state.locationPath);
@@ -192,6 +198,7 @@
 
 	onDestroy(() => {
 		disposed = true;
+		manualRequest?.abort();
 		clearScrollTimeout();
 	});
 
@@ -215,13 +222,23 @@
 	// ==========================================================================
 
 	/** Validate before mutating workflow state; recheck scope, identity and limits after every await. */
-	async function acceptFiles(files: File[], imageIndex?: number) {
+	async function acceptFiles(files: File[], imageIndex?: number | 'next') {
+		if (inputsLocked || !files.length) return;
+		importing++;
+		try {
+			await importFiles(files, imageIndex);
+		} finally {
+			importing--;
+		}
+	}
+	async function importFiles(files: File[], imageIndex?: number | 'next') {
 		const scope = JSON.stringify(captureSessionScope());
 		const locationId = workflow.state.locationId;
 		const attemptId = workflow.analysisAttemptId;
-		const targetFile =
-			imageIndex === undefined ? undefined : workflow.state.images[imageIndex]?.file;
-		if (imageIndex !== undefined && !targetFile) return;
+		const startGroup = imageIndex === 'next';
+		let targetFile =
+			typeof imageIndex === 'number' ? workflow.state.images[imageIndex]?.file : undefined;
+		if (typeof imageIndex === 'number' && !targetFile) return;
 		const isCurrent = () =>
 			!disposed &&
 			scope !== 'null' &&
@@ -257,23 +274,29 @@
 				const currentIndex = current.findIndex((image) => image.file === targetFile);
 				workflow.addAdditionalImages(currentIndex, [validated], [previewUrl]);
 			} else {
-				workflow.addImage({
-					file: validated,
-					dataUrl: previewUrl,
-					separateItems: false,
-					entity_type_id: '__auto__',
-					extraInstructions: '',
-				});
+				workflow.addImage(
+					{
+						file: validated,
+						dataUrl: previewUrl,
+						separateItems: false,
+						entity_type_id: '__auto__',
+						extraInstructions: '',
+					},
+					startGroup
+				);
+				// Pin the rest of this selection to the group opened by the first valid file.
+				if (!workflow.oneItemPerPhoto) targetFile = validated;
 				expandedImages.clear();
 			}
 		}
 	}
 
-	function handleFileSelect(e: Event) {
+	function handleFileSelect(e: Event, next = false) {
 		const input = e.target as HTMLInputElement;
 		const files = Array.from(input.files ?? []);
 		input.value = '';
-		void acceptFiles(files);
+		const currentGroup = !workflow.oneItemPerPhoto && images.length ? images.length - 1 : undefined;
+		void acceptFiles(files, next ? 'next' : currentGroup);
 	}
 
 	function handleAdditionalImageSelect(imageIndex: number, e: Event) {
@@ -367,7 +390,24 @@
 	// ANALYSIS - delegate to workflow
 	// ==========================================================================
 
+	async function startManualReview() {
+		if (manualRequest || importing || isStartingAnalysis || isAnalyzing) return;
+		if (!hasToken()) {
+			markSessionExpired();
+			return;
+		}
+		const controller = new AbortController();
+		manualRequest = controller;
+		try {
+			analysisAnimationComplete = true;
+			if (await workflow.startManualReview(controller.signal)) await goto(resolve('/review'));
+		} finally {
+			manualRequest = null;
+		}
+	}
+
 	async function startAnalysis() {
+		if (manualRequest || importing) return;
 		// Entry logging
 		log.info('Analyze button clicked');
 
@@ -447,14 +487,12 @@
 </svelte:head>
 
 <div class="animate-in pb-28">
-	<StepIndicator currentStep={2} />
+	<StepIndicator currentStep={2} compact />
 
 	<h2 class="mb-1 text-h2 text-neutral-100">{t('Capture Items')}</h2>
 	{#if reviewPreview}
 		<p class="mb-6 text-body-sm text-neutral-400">
-			{t(
-				'Your analyzed photos are shown below. Return to Review to continue with your saved edits.'
-			)}
+			{t('These are your original photos. Return to your draft to keep editing.')}
 		</p>
 		{#if locationPath}
 			<p class="mb-4 text-body-sm text-neutral-300">{t('Location:')} {locationPath}</p>
@@ -493,34 +531,30 @@
 			{/each}
 		</div>
 	{:else}
-		<details class="mb-3 text-caption text-neutral-400">
-			<summary class="cursor-pointer py-2">{t('Saved photo quality — not AI input')}</summary>
-			<p>
-				{t(
-					'Add a sharp, well-lit close-up of engraved numbers or labels for identification. HBC_IMAGE_QUALITY changes stored Homebox photos; AI images are normally resized to at most 2048 pixels on the longest side and JPEG quality 85.'
-				)}
-			</p>
-		</details>
 		<Switch
 			label={t('One item per photo')}
 			checked={workflow.oneItemPerPhoto}
-			disabled={isAnalyzing || status === 'partial_analysis'}
+			disabled={inputsLocked || !!importing}
 			onchange={(checked) => workflow.setOneItemPerPhoto(checked)}
 		/>
-		<p class="mt-2 text-body-sm font-medium text-neutral-100">
-			{workflow.oneItemPerPhoto ? t('One item per photo') : t('Multiple photos of one item')}
-		</p>
-		<p class="mb-3 text-caption text-neutral-400">
-			{workflow.oneItemPerPhoto
-				? t('Each photo creates one item, not multiple objects within a photo.')
-				: t('All photos show one item and are analyzed together.')}
-		</p>
-		<p class="mb-3 text-body-sm text-neutral-200">
-			{t(images.length === 1 ? '{count} item' : '{count} items', { count: images.length })} · {t(
-				totalImageCount === 1 ? '{count} photo' : '{count} photos',
-				{ count: totalImageCount }
-			)}
-		</p>
+		{#if !images.length}
+			<p class="mt-2 text-body-sm font-medium text-neutral-100">
+				{workflow.oneItemPerPhoto ? t('One item per photo') : t('Multiple photos of one item')}
+			</p>
+			<p class="mb-3 text-caption text-neutral-400">
+				{workflow.oneItemPerPhoto
+					? t('Each photo creates one item, not multiple objects within a photo.')
+					: t('All photos show one item and are analyzed together.')}
+			</p>
+		{:else if images.length > 1 && !workflow.oneItemPerPhoto && totalImageCount > images.length}
+			<p class="mb-2 text-caption text-neutral-400">
+				{t('Turning this on splits all groups into individual photos.')}
+			</p>
+		{:else if images.length > 1 && workflow.oneItemPerPhoto}
+			<p class="mb-2 text-caption text-neutral-400">
+				{t('Turning this off groups all photos into one item.')}
+			</p>
+		{/if}
 		{#if workflow.legacyGrouping}
 			<p class="mb-3 text-caption text-warning-300">
 				{t(
@@ -536,36 +570,37 @@
 			</p>
 		{/if}
 
-		<!-- Current location display -->
-		{#if locationPath}
-			<div class="mb-3 mt-2 flex items-center gap-2 text-body-sm text-neutral-400">
-				<!-- Back arrow button, vertically centered between the two lines -->
-				<button
-					type="button"
-					class="flex shrink-0 items-center justify-center rounded-lg bg-primary-500/10 text-neutral-400 transition-colors hover:bg-primary-500/20 hover:text-neutral-200 size-10"
-					aria-label={t('Change location')}
-					onclick={goBack}
-					disabled={isAnalyzing}
-				>
-					<ChevronLeft size={24} strokeWidth={2} />
-				</button>
-
-				<!-- Location info -->
-				<div class="flex flex-col gap-0.5">
-					<div class="flex items-center gap-2">
-						<MapPin class="shrink-0" size={16} strokeWidth={1.5} />
-						<span>{t('Items will be added to:')}</span>
-					</div>
-					<span class="pl-6 font-semibold text-neutral-200">{locationPath}</span>
-					{#if parentItemName}
-						<div class="flex items-center gap-2 pl-6">
-							<span class="text-neutral-500">{t('Inside:')}</span>
-							<span class="font-semibold text-primary-400">{parentItemName}</span>
+		<div class="mb-3 flex flex-wrap items-center justify-between gap-2 text-body-sm">
+			{#if locationPath}
+				<div class="flex min-w-0 items-center gap-2 text-neutral-400">
+					<button
+						type="button"
+						class="flex shrink-0 items-center justify-center rounded-lg bg-primary-500/10 text-neutral-400 transition-colors hover:bg-primary-500/20 hover:text-neutral-200 size-10"
+						aria-label={t('Change location')}
+						onclick={goBack}
+						disabled={inputsLocked || !!importing}
+					>
+						<ChevronLeft size={24} strokeWidth={2} />
+					</button>
+					<div class="min-w-0 wrap-anywhere">
+						<div class="flex items-center gap-1">
+							<MapPin class="shrink-0" size={16} /><span class="sr-only"
+								>{t('Items will be added to:')}</span
+							><span class="font-semibold text-neutral-200">{locationPath}</span>
 						</div>
-					{/if}
+						{#if parentItemName}<span
+								>{t('Inside:')} <span class="text-primary-400">{parentItemName}</span></span
+							>{/if}
+					</div>
 				</div>
-			</div>
-		{/if}
+			{/if}
+			<p class="text-body-sm text-neutral-200">
+				{t(images.length === 1 ? '{count} item' : '{count} items', { count: images.length })} · {t(
+					totalImageCount === 1 ? '{count} photo' : '{count} photos',
+					{ count: totalImageCount }
+				)}
+			</p>
+		</div>
 
 		<!-- Analysis progress bar (above images for context) -->
 		{#if progress && showAnalyzingUI}
@@ -605,12 +640,12 @@
 							{t('of')}
 							{images.length}
 							{t(
-								'image(s) could not be processed. You can retry the failed images, continue with the successful ones, or remove the failed images.'
+								'photo groups need review. Fill in the missing items manually or retry their analysis.'
 							)}
 						</p>
 
 						<!-- Stats -->
-						<div class="mb-4 flex gap-4 text-caption">
+						<div class="mb-4 flex flex-wrap gap-3 text-caption">
 							<div class="flex items-center gap-1.5">
 								<div class="bg-success-400 rounded-full size-2"></div>
 								<span class="text-neutral-300">{succeededImageCount} {t('succeeded')}</span>
@@ -626,7 +661,7 @@
 						</div>
 
 						<!-- Action buttons -->
-						<div class="flex flex-col gap-2 sm:flex-row">
+						<div class="grid gap-2 lg:grid-cols-3">
 							<Button
 								variant="warning"
 								onclick={async () => {
@@ -634,7 +669,7 @@
 									analysisAnimationComplete = false;
 									await workflow.retryFailedAnalysis();
 								}}
-								disabled={isStartingAnalysis}
+								disabled={isStartingAnalysis || !!manualRequest}
 							>
 								<RefreshCw size={16} strokeWidth={1.5} />
 								<span>{t('Retry Failed Images')}</span>
@@ -645,7 +680,7 @@
 									workflow.continueWithSuccessful();
 									goto(resolve('/review'));
 								}}
-								disabled={isStartingAnalysis}
+								disabled={isStartingAnalysis || !!manualRequest}
 							>
 								<span>{t('Continue with Successful')}</span>
 								<ChevronRight size={16} strokeWidth={1.5} />
@@ -656,7 +691,7 @@
 									workflow.removeFailedImages();
 									goto(resolve('/review'));
 								}}
-								disabled={isStartingAnalysis}
+								disabled={isStartingAnalysis || !!manualRequest}
 							>
 								<Trash2 size={16} strokeWidth={1.5} />
 								<span>{t('Remove Failed')}</span>
@@ -670,47 +705,55 @@
 		<!-- Image list with collapsible cards -->
 		{#if images.length > 0}
 			<div class="mb-4 space-y-3">
-				<!-- Add more images buttons (above image cards) -->
-				{#if totalImageCount < maxImages && !showAnalyzingUI}
-					<div class="flex gap-3">
+				{#if totalImageCount < maxImages && !showAnalyzingUI && status !== 'partial_analysis'}
+					<div class="grid grid-cols-2 gap-2">
 						<button
 							type="button"
-							class="group flex flex-1 items-center justify-center rounded-2xl bg-primary-500/10 py-6 transition-all hover:bg-primary-500/20"
+							class="flex min-h-touch items-center justify-center gap-2 rounded-xl bg-primary-500/10 px-2 py-3 text-body-sm font-medium text-primary-300 hover:bg-primary-500/20"
+							disabled={inputsLocked || !!importing}
 							onclick={() => cameraInput?.click()}
 						>
-							<div class="flex flex-col items-center gap-2">
-								<Camera
-									class="text-primary-400 transition-colors group-hover:text-primary-300"
-									size={40}
-									strokeWidth={1.5}
-								/>
-								<span
-									class="text-caption font-medium text-primary-400 transition-colors group-hover:text-primary-300"
-									>{t('Camera')}</span
-								>
-							</div>
+							<Camera class="shrink-0" size={20} />
+							{workflow.oneItemPerPhoto
+								? t('Camera')
+								: t('Photo for item {item}', { item: images.length })}
 						</button>
+						{#if !workflow.oneItemPerPhoto}
+							<button
+								type="button"
+								class="flex min-h-touch items-center justify-center gap-2 rounded-xl bg-primary-600 px-2 py-3 text-body-sm font-semibold text-neutral-100 hover:bg-primary-500"
+								disabled={inputsLocked || !!importing}
+								onclick={() => nextCamera?.click()}
+							>
+								<Camera class="shrink-0" size={20} />{t('Next item')}
+							</button>
+						{/if}
 						<button
 							type="button"
-							class="group flex flex-1 items-center justify-center rounded-2xl bg-primary-500/10 py-6 transition-all hover:bg-primary-500/20"
+							class="flex min-h-touch items-center justify-center gap-2 rounded-xl border border-neutral-700 px-2 text-caption font-medium text-neutral-200 hover:bg-neutral-800"
+							disabled={inputsLocked || !!importing}
 							onclick={() => fileInput?.click()}
 						>
-							<div class="flex flex-col items-center gap-2">
-								<Upload
-									class="text-primary-400 transition-colors group-hover:text-primary-300"
-									size={40}
-									strokeWidth={1.5}
-								/>
-								<span
-									class="text-caption font-medium text-primary-400 transition-colors group-hover:text-primary-300"
-									>{t('Upload')}</span
-								>
-							</div>
+							<Upload class="shrink-0" size={16} />{workflow.oneItemPerPhoto
+								? t('Upload')
+								: t('Upload to item {item}', { item: images.length })}
 						</button>
+						{#if !workflow.oneItemPerPhoto}
+							<button
+								type="button"
+								class="flex min-h-touch items-center justify-center gap-2 rounded-xl border border-neutral-700 px-2 text-caption font-medium text-neutral-200 hover:bg-neutral-800"
+								disabled={inputsLocked || !!importing}
+								onclick={() => nextUpload?.click()}
+							>
+								<Upload class="shrink-0" size={16} />{t('Upload as new item')}
+							</button>
+						{/if}
 					</div>
 				{/if}
 
 				{#each images as image, index (image.dataUrl)}
+					{@const missing = status === 'partial_analysis' && imageStatuses[index] === 'failed'}
+					{@const optionsLocked = inputsLocked && (!missing || !!manualRequest)}
 					<div
 						class="overflow-hidden rounded-xl border border-neutral-700 bg-neutral-900 shadow-sm transition-all hover:border-neutral-600"
 					>
@@ -735,6 +778,7 @@
 								<p class="text-body-sm font-semibold text-neutral-100">
 									{t('Item #')}
 									{String(index + 1).padStart(3, '0')}
+									{#if missing}<span class="text-warning-300"> · {t('failed')}</span>{/if}
 								</p>
 								<p class="text-caption text-neutral-400">
 									{t('Image Count:')}
@@ -762,7 +806,7 @@
 											? t('Collapse options')
 											: t('Expand options')}
 										onclick={() => toggleImageExpanded(index)}
-										disabled={isAnalyzing}
+										disabled={optionsLocked}
 									>
 										<ChevronDown
 											class="transition-transform duration-200 {expandedImages.has(index)
@@ -777,7 +821,7 @@
 										class="hover:text-error-400 rounded-lg p-2 text-neutral-400 transition-colors hover:bg-error-500/10"
 										aria-label={t('Remove image')}
 										onclick={() => removeImage(index)}
-										disabled={isAnalyzing}
+										disabled={inputsLocked}
 									>
 										<X size={20} strokeWidth={1.5} />
 									</button>
@@ -793,7 +837,7 @@
 							>
 								<CaptureProfileSelector
 									value={image.entity_type_id}
-									disabled={isAnalyzing}
+									disabled={optionsLocked}
 									onChange={(entity_type_id, template_id) =>
 										workflow.updateImageOptions(index, { entity_type_id, template_id })}
 								/>
@@ -811,7 +855,7 @@
 										<AssetIdInput
 											identity={image.dataUrl}
 											value={image.assetId ?? null}
-											disabled={isAnalyzing}
+											disabled={optionsLocked}
 											onChange={(value) => updateImageOption(index, 'assetId', value)}
 											showLabel={false}
 										/>
@@ -841,14 +885,14 @@
 											)}
 										onpaste={(e) => handlePaste(index, e)}
 										class="input flex-1 text-body-sm"
-										disabled={isAnalyzing}
+										disabled={optionsLocked}
 									/>
 								</div>
 
 								<!-- Additional images for this item -->
 								<input
 									type="file"
-									accept="image/jpeg,image/png,image/jpg,image/webp,image/gif,image/heic,image/heif"
+									accept={imageTypes}
 									multiple
 									bind:this={additionalImageInputs[index]}
 									onchange={(e) => handleAdditionalImageSelect(index, e)}
@@ -856,7 +900,7 @@
 								/>
 								<input
 									type="file"
-									accept="image/jpeg,image/png,image/jpg,image/webp,image/gif,image/heic,image/heif"
+									accept={imageTypes}
 									capture="environment"
 									multiple
 									bind:this={additionalCameraInputs[index]}
@@ -868,7 +912,9 @@
 								<div class="border-t border-neutral-800/50 pt-3">
 									<div class="mb-2 flex items-center gap-0.5">
 										<span class="text-body-sm font-medium text-neutral-200"
-											>{t('Additional photos')}</span
+											>{workflow.oneItemPerPhoto
+												? t('One item per photo')
+												: t('Additional photos')}</span
 										>
 										<InfoTooltip
 											text={t(
@@ -883,7 +929,7 @@
 											type="button"
 											class="flex flex-1 items-center justify-center gap-2 rounded-lg border border-dashed border-neutral-600 px-3 py-2.5 transition-all hover:border-primary-500/50 hover:bg-primary-500/5"
 											onclick={() => additionalCameraInputs[index]?.click()}
-											disabled={isAnalyzing}
+											disabled={inputsLocked || !!importing}
 										>
 											<Camera class="text-neutral-400" size={16} strokeWidth={1.5} />
 											<span class="text-caption font-medium text-neutral-400">{t('Camera')}</span>
@@ -892,7 +938,7 @@
 											type="button"
 											class="flex flex-1 items-center justify-center gap-2 rounded-lg border border-dashed border-neutral-600 px-3 py-2.5 transition-all hover:border-primary-500/50 hover:bg-primary-500/5"
 											onclick={() => additionalImageInputs[index]?.click()}
-											disabled={isAnalyzing}
+											disabled={inputsLocked || !!importing}
 										>
 											<Upload class="text-neutral-400" size={16} strokeWidth={1.5} />
 											<span class="text-caption font-medium text-neutral-400">{t('Upload')}</span>
@@ -928,7 +974,7 @@
 														class="absolute right-1 top-1 flex items-center justify-center rounded-full bg-neutral-950/70 [@media(hover:hover)]:opacity-0 focus-visible:opacity-100 transition-all hover:bg-error-600 group-hover:opacity-100 size-6"
 														aria-label={t('Remove additional image')}
 														onclick={() => removeAdditionalImage(index, additionalIndex)}
-														disabled={isAnalyzing}
+														disabled={inputsLocked}
 													>
 														<X class="text-neutral-100" size={14} strokeWidth={2.5} />
 													</button>
@@ -956,6 +1002,7 @@
 						type="button"
 						class="group flex aspect-square w-28 items-center justify-center rounded-2xl bg-primary-500/10 transition-all hover:bg-primary-500/20"
 						onclick={() => cameraInput?.click()}
+						disabled={!!importing}
 					>
 						<div class="flex flex-col items-center gap-2">
 							<Camera
@@ -973,6 +1020,7 @@
 						type="button"
 						class="group flex aspect-square w-28 items-center justify-center rounded-2xl bg-primary-500/10 transition-all hover:bg-primary-500/20"
 						onclick={() => fileInput?.click()}
+						disabled={!!importing}
 					>
 						<div class="flex flex-col items-center gap-2">
 							<Upload
@@ -1001,10 +1049,19 @@
 			</div>
 		{/if}
 
+		<details class="mb-3 text-caption text-neutral-400">
+			<summary class="cursor-pointer py-2">{t('Saved photo quality — not AI input')}</summary>
+			<p>
+				{t(
+					'Add a sharp, well-lit close-up of engraved numbers or labels for identification. HBC_IMAGE_QUALITY changes stored Homebox photos; AI images are normally resized to at most 2048 pixels on the longest side and JPEG quality 85.'
+				)}
+			</p>
+		</details>
+
 		<!-- Hidden file inputs -->
 		<input
 			type="file"
-			accept="image/jpeg,image/png,image/jpg,image/webp,image/gif,image/heic,image/heif"
+			accept={imageTypes}
 			multiple
 			bind:this={fileInput}
 			onchange={handleFileSelect}
@@ -1012,12 +1069,30 @@
 		/>
 		<input
 			type="file"
-			accept="image/jpeg,image/png,image/jpg,image/webp,image/gif,image/heic,image/heif"
+			accept={imageTypes}
 			capture="environment"
 			bind:this={cameraInput}
 			onchange={handleFileSelect}
 			class="hidden"
 		/>
+		{#if images.length && !workflow.oneItemPerPhoto && totalImageCount < maxImages}
+			<input
+				type="file"
+				accept={imageTypes}
+				multiple
+				bind:this={nextUpload}
+				onchange={(e) => handleFileSelect(e, true)}
+				class="hidden"
+			/>
+			<input
+				type="file"
+				accept={imageTypes}
+				capture="environment"
+				bind:this={nextCamera}
+				onchange={(e) => handleFileSelect(e, true)}
+				class="hidden"
+			/>
+		{/if}
 	{/if}
 </div>
 
@@ -1046,19 +1121,39 @@
 				<span>{t('Cancel Analysis')}</span>
 			</Button>
 		{:else if !showAnalyzingUI}
-			<Button
-				variant="primary"
-				full
-				disabled={images.length === 0 || isStartingAnalysis}
-				onclick={startAnalysis}
+			<div
+				class="grid gap-2 [&>button]:min-h-touch {images.length > 0 && status !== 'partial_analysis'
+					? 'grid-cols-2'
+					: ''}"
 			>
-				{#if isStartingAnalysis}
-					<span>{t('Starting...')}</span>
-				{:else}
-					<span>{workflow.analysisStale ? t('Reanalyze with AI') : t('Analyze with AI')}</span>
+				{#if images.length > 0}
+					<Button
+						variant="secondary"
+						full
+						size="sm"
+						loading={!!manualRequest}
+						disabled={!!importing || isStartingAnalysis}
+						onclick={startManualReview}
+					>
+						{status === 'partial_analysis' ? t('Fill in missing items') : t('Fill in manually')}
+					</Button>
 				{/if}
-				<Lightbulb size={20} strokeWidth={1.5} />
-			</Button>
+				{#if status !== 'partial_analysis'}
+					<Button
+						variant="primary"
+						full
+						size={images.length ? 'sm' : 'md'}
+						disabled={images.length === 0 || isStartingAnalysis || !!manualRequest || !!importing}
+						onclick={startAnalysis}
+					>
+						{#if isStartingAnalysis}
+							<span>{t('Starting...')}</span>
+						{:else}
+							<span>{workflow.analysisStale ? t('Reanalyze with AI') : t('Analyze with AI')}</span>
+						{/if}
+						<Lightbulb class="hidden sm:block" size={20} strokeWidth={1.5} />
+					</Button>{/if}
+			</div>
 			{#if images.length === 0}
 				<p class="mt-2 text-center text-caption text-neutral-500">{t('Add photos to continue')}</p>
 			{/if}

@@ -70,13 +70,20 @@ async def list_items(
     response = await gateway.list_items(location_id=location_id)
     items = response.get("items", [])
 
-    # Return simplified item data
+    # Only project identity hints already in the listing; no per-item detail requests.
+    def related_name(value: object) -> str | None:
+        if isinstance(value, dict) and isinstance(value.get("name"), str):
+            return value["name"]
+        return None
+
     result = [
         {
             "id": item["id"],
             "name": item["name"],
             "quantity": item.get("quantity", 1),
             "thumbnailId": item.get("thumbnailId"),
+            "assetId": item.get("assetId") if isinstance(item.get("assetId"), str) else None,
+            "parentName": related_name(item.get("parent")),
         }
         for item in items
     ]

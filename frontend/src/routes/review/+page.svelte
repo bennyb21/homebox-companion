@@ -3,8 +3,12 @@
 
 	import { onNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { onMount, onDestroy, untrack } from 'svelte';
-	import { ReviewEditor, copyReviewItem } from '$lib/services/reviewEditor.svelte';
+	import { onMount, onDestroy, untrack, tick } from 'svelte';
+	import {
+		ReviewEditor,
+		copyReviewItem,
+		reviewIdentifier,
+	} from '$lib/services/reviewEditor.svelte';
 	import { getConfig } from '$lib/api/settings';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { scanWorkflow } from '$lib/workflows/scan.svelte';
@@ -34,8 +38,14 @@
 	import InfoTooltip from '$lib/components/InfoTooltip.svelte';
 	import { workflowLogger as log } from '$lib/utils/logger';
 	import { longpress } from '$lib/actions/longpress';
+	import { modalDialog } from '$lib/actions/dialog';
+	import MapPin from '@lucide/svelte/icons/map-pin';
+	import Maximize from '@lucide/svelte/icons/maximize-2';
+	import X from '@lucide/svelte/icons/x';
 	import SquarePen from '@lucide/svelte/icons/square-pen';
 	import ImageIcon from '@lucide/svelte/icons/image';
+	import ArrowUp from '@lucide/svelte/icons/arrow-up';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ChevronsRight from '@lucide/svelte/icons/chevrons-right';
 	import Check from '@lucide/svelte/icons/check';
 
@@ -78,9 +88,28 @@
 	let showImagesPanel = $state(false);
 	let showAiCorrection = $state(false);
 	let showThumbnailEditor = $state(false);
+	let previewOpen = $state(false);
+	const destination = $derived(workflow.state.locationPath || workflow.state.locationName);
+	const identifier = $derived(reviewIdentifier(editedItem));
+	async function editIdentifier() {
+		if (!identifier) return;
+		const { field, custom } = identifier;
+		if (custom) showCustomFields = true;
+		else showExtendedFields = true;
+		await tick();
+		const input = document.getElementById(field);
+		input?.focus({ preventScroll: true });
+		input?.scrollIntoView({ block: 'center' });
+	}
 	const editor = new ReviewEditor();
 	let isAdvancing = $state(false);
 	const isProcessing = $derived(editor.isProcessing || isAdvancing);
+	const canGoBack = $derived(
+		currentIndex > 0 &&
+			!workflow.isEditingFailedItem &&
+			!researchAction?.busy &&
+			!researchAction?.count
+	);
 	const allImages = $derived([
 		...(editedItem?.originalFile ? [editedItem.originalFile] : []),
 		...(editedItem?.additionalImages ?? []),
@@ -126,6 +155,7 @@
 				showExtendedFields = hasExtendedFieldData(editedItem);
 				showCustomFields = hasCustomFieldData(editedItem);
 				showImagesPanel = false;
+				previewOpen = false;
 				showAiCorrection = false;
 			}
 		});
@@ -202,32 +232,20 @@
 		goto(resolve('/capture'));
 	}
 
-	async function skipItem() {
-		if (isAdvancing) return;
+	async function moveReview(action: 'previous' | 'skip' | 'confirm') {
+		if (!editedItem || isProcessing || researchAction?.busy || researchAction?.count) return;
+		const identity = editedItem.reviewId;
 		isAdvancing = true;
 		try {
-			await workflow.skipItem();
+			if (action === 'previous') await workflow.previousItem();
+			else if (action === 'skip') await workflow.skipItem();
+			else await workflow.confirmItem(copyReviewItem(editedItem));
 			if (workflow.state.status === 'confirming') await goto(resolve('/summary'));
 			else if (workflow.state.status === 'capturing') await goto(resolve('/capture'));
-
-			// Scroll to top for next item
-			window.scrollTo({ top: 0, behavior: 'smooth' });
-		} finally {
-			isAdvancing = false;
-		}
-	}
-
-	async function confirmItem() {
-		if (!editedItem || isAdvancing) return;
-		isAdvancing = true;
-		try {
-			const item = copyReviewItem(editedItem);
-
-			await workflow.confirmItem(item);
-			if (workflow.state.status === 'confirming') await goto(resolve('/summary'));
-
-			// Scroll to top for next item
-			window.scrollTo({ top: 0, behavior: 'smooth' });
+			else if (currentItem?.reviewId !== identity) {
+				await tick();
+				window.scrollTo({ top: 0, behavior: 'instant' });
+			}
 		} finally {
 			isAdvancing = false;
 		}
@@ -353,88 +371,179 @@
 </svelte:head>
 
 <div class="animate-in pb-32">
-	<StepIndicator currentStep={3} />
+	<StepIndicator currentStep={3} compact />
 
-	<h2 class="mb-1 text-h2 text-neutral-100">{t('Review Items')}</h2>
-	<p class="mb-6 text-body-sm text-neutral-400">{t('Edit or skip detected items')}</p>
-	{#if !workflow.isEditingFailedItem}
-		<p class="mb-4 text-caption text-neutral-400" role="status" aria-live="polite">
-			{workflow.saveState === 'saving'
-				? t('Saving…')
-				: workflow.saveState === 'saved'
-					? t('Saved')
-					: t('Unable to save. Keep this page open and retry.')}
-		</p>
-		{#if workflow.saveState === 'error'}
-			<Button variant="secondary" onclick={() => workflow.persistAsync()}>{t('Retry save')}</Button>
+	<h2 class="sr-only md:not-sr-only md:mb-2 md:text-h2 md:text-neutral-100">{t('Review Items')}</h2>
+	<div
+		class="flex items-start justify-between gap-2 {workflow.saveState === 'error'
+			? 'mb-3 flex-wrap'
+			: ''}"
+	>
+		<BackLink
+			href={workflow.isEditingFailedItem ? '/summary' : '/capture'}
+			label={workflow.isEditingFailedItem ? t('Back to Summary') : t('Back to Capture')}
+			onclick={goBack}
+			disabled={isProcessing}
+		/>
+
+		{#if !workflow.isEditingFailedItem}
+			<p
+				class="mb-3 min-w-0 pt-1 text-right text-caption text-neutral-400"
+				role="status"
+				aria-live="polite"
+			>
+				{workflow.saveState === 'saving'
+					? t('Saving…')
+					: workflow.saveState === 'saved'
+						? t('Saved')
+						: t('Unable to save. Keep this page open and retry.')}
+			</p>
+			{#if workflow.saveState === 'error'}
+				<Button variant="secondary" onclick={() => workflow.persistAsync()}
+					>{t('Retry save')}</Button
+				>
+			{/if}
 		{/if}
-	{/if}
-
-	<BackLink
-		href={workflow.isEditingFailedItem ? '/summary' : '/capture'}
-		label={workflow.isEditingFailedItem ? t('Back to Summary') : t('Back to Capture')}
-		onclick={goBack}
-		disabled={isProcessing}
-	/>
-
+	</div>
 	{#if editedItem}
 		{@const thumbnail = displayThumbnail}
 
 		<div
-			class="mb-4 overflow-hidden rounded-2xl border border-neutral-700 bg-neutral-900 shadow-md"
+			class="mb-4 rounded-2xl border border-neutral-700 bg-neutral-900 p-3 shadow-md md:grid md:grid-cols-[2fr_3fr] md:items-start md:gap-5 md:p-4"
 		>
-			<!-- Thumbnail section -->
-			{#if thumbnail}
-				<div class="group relative aspect-video bg-neutral-800">
-					<img src={thumbnail} alt={editedItem.name} class="object-contain size-full" />
-					<!-- Edit overlay - always visible on mobile, hover on desktop -->
+			<div
+				class="mb-3 flex min-w-0 items-center gap-3 md:sticky md:top-24 md:mb-0 md:flex-col md:items-stretch"
+			>
+				{#if thumbnail}
 					<button
 						type="button"
-						class="absolute bottom-3 right-3 flex min-h-touch items-center gap-2 rounded-lg bg-neutral-950/70 px-3 py-2.5 text-body-sm text-neutral-100 transition-all hover:bg-neutral-950/90 focus:outline-hidden focus:ring-2 focus:ring-neutral-100/50 md:[@media(hover:hover)]:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"
-						onclick={openThumbnailEditor}
-						aria-label={t('Edit thumbnail image')}
+						class="relative shrink-0 overflow-hidden rounded-xl bg-neutral-800 size-20 focus-visible:ring-2 focus-visible:ring-primary-400 md:aspect-square md:size-auto"
+						aria-label={t('View fullscreen')}
+						onclick={() => (previewOpen = true)}
 					>
-						<SquarePen size={16} strokeWidth={1.5} />
-						<span>{t('Edit Thumbnail')}</span>
-					</button>
-					{#if editedItem.customThumbnail}
-						<span
-							class="absolute left-3 top-3 rounded bg-primary-600/90 px-2 py-1 text-caption font-medium text-neutral-100"
+						<img src={thumbnail} alt={editedItem.name} class="object-contain size-full" />
+						<span class="absolute bottom-1 right-1 rounded bg-neutral-950/80 p-1 text-neutral-100"
+							><Maximize size={16} /></span
 						>
-							{t('Custom')}
-						</span>
+						{#if editedItem.customThumbnail}<span
+								class="absolute left-0 top-0 rounded bg-primary-600/90 px-1 text-caption text-neutral-100"
+								>{t('Custom')}</span
+							>{/if}
+					</button>
+					{#if previewOpen}
+						<dialog
+							use:modalDialog
+							aria-label={t('View fullscreen')}
+							class="fixed inset-0 m-0 flex max-h-none max-w-none flex-col items-center bg-neutral-950 p-3 size-full"
+							oncancel={() => (previewOpen = false)}
+						>
+							<button
+								class="flex min-h-touch items-center gap-2 self-end rounded-lg px-3 text-body-sm text-neutral-100 hover:bg-neutral-800"
+								type="button"
+								onclick={() => (previewOpen = false)}><X size={20} />{t('Close')}</button
+							>
+							<img
+								class="min-h-0 w-full flex-1 object-contain"
+								src={thumbnail}
+								alt={editedItem.name}
+							/>
+						</dialog>
+					{/if}
+				{:else}
+					<div class="flex items-center gap-2 text-caption text-neutral-400">
+						<ImageIcon size={20} />{t('No image available')}
+					</div>
+				{/if}
+				<div class="min-w-0 text-body-sm wrap-anywhere">
+					{#if destination}
+						<div class="flex items-start gap-1.5 text-neutral-300">
+							<MapPin class="mt-0.5 shrink-0 text-primary-400" size={16} /><span class="sr-only"
+								>{t('Location:')}</span
+							><span>{destination}</span>
+						</div>
+						{#if workflow.state.parentItemName}<p class="ml-5 font-medium text-neutral-200">
+								{workflow.state.parentItemName}
+							</p>{/if}
+					{/if}
+					{#if identifier}
+						<button
+							type="button"
+							class="mt-1 flex min-h-touch w-full flex-col items-start justify-center rounded text-left hover:underline"
+							onclick={editIdentifier}
+							><span class="text-caption text-neutral-400">{identifier.label}</span><span
+								class="font-semibold text-primary-300">{identifier.value}</span
+							></button
+						>
 					{/if}
 				</div>
-			{:else}
-				<!-- No image placeholder -->
-				<div
-					class="flex aspect-video flex-col items-center justify-center bg-neutral-800 text-neutral-500"
-				>
-					<ImageIcon class="mb-2 opacity-40" size={64} strokeWidth={1} />
-					<p class="text-body-sm">{t('No image available')}</p>
-					<p class="mt-1 text-caption">{t('Add photos below')}</p>
-				</div>
-			{/if}
-
-			<!-- Duplicate warning banner -->
-			{#if editedItem.duplicate_match}
-				<div
-					class="mx-4 mt-4 flex items-center gap-3 rounded-lg border border-warning-500/30 bg-warning-500/10 p-3"
-				>
-					<DuplicateWarningIcon match={editedItem.duplicate_match} />
-					<div class="text-body-sm">
-						<p class="font-medium text-warning-300">{t('Possible Duplicate')}</p>
-						<p class="text-warning-200/80">{t('This item may already exist in your inventory')}</p>
-						<p class="mt-0.5 text-caption text-warning-200/60">
-							{t('Serial number "')}{editedItem.duplicate_match.serial_number}{t(
-								'" found in "'
-							)}{editedItem.duplicate_match.item_name}"
-						</p>
+				{#if thumbnail}
+					<button
+						type="button"
+						class="ml-auto flex min-h-touch min-w-touch shrink-0 items-center justify-center gap-2 rounded-lg border border-neutral-700 text-body-sm text-neutral-200 hover:bg-neutral-800 md:ml-0"
+						onclick={openThumbnailEditor}
+						aria-label={t('Edit thumbnail image')}
+						title={t('Edit thumbnail image')}
+					>
+						<SquarePen size={18} /><span class="hidden md:inline">{t('Edit Thumbnail')}</span
+						></button
+					>
+				{/if}
+			</div>
+			<div class="min-w-0 space-y-4">
+				<!-- Duplicate warning banner -->
+				{#if editedItem.duplicate_match}
+					<div
+						class="flex items-center gap-3 rounded-lg border border-warning-500/30 bg-warning-500/10 p-3"
+					>
+						<DuplicateWarningIcon match={editedItem.duplicate_match} />
+						<div class="text-body-sm">
+							<p class="font-medium text-warning-300">{t('Possible Duplicate')}</p>
+							<p class="text-warning-200/80">
+								{t('This item may already exist in your inventory')}
+							</p>
+							<p class="mt-0.5 text-caption text-warning-200/60">
+								{t('Serial number "')}{editedItem.duplicate_match.serial_number}{t(
+									'" found in "'
+								)}{editedItem.duplicate_match.item_name}"
+							</p>
+						</div>
 					</div>
-				</div>
-			{/if}
+				{/if}
 
-			<div class="space-y-5 p-4">
+				<!-- Core fields: name, quantity, description -->
+				<ItemCoreFields
+					bind:name={() => editedItem!.name, (name) => workflow.updateReviewDraft({ name })}
+					bind:quantity={
+						() => editedItem!.quantity, (quantity) => workflow.updateReviewDraft({ quantity })
+					}
+					bind:description={
+						() => editedItem!.description,
+						(description) => workflow.updateReviewDraft({ description })
+					}
+					idPrefix="review"
+					>{#snippet itemType()}<CaptureProfileSelector
+							value={editedItem.entity_type_id}
+							disabled={isProcessing}
+							reviewOnly
+							onChange={(entityTypeId) => {
+								if (!entityTypeId) return;
+								const identity = editedItem.reviewId;
+								void editor.changeProfile(
+									entityTypeId,
+									() => workflow.activeReviewDraft?.reviewId === identity,
+									() => workflow.activeReviewDraft?.custom_fields,
+									(updates) => {
+										workflow.updateReviewDraft(updates, identity);
+										showCustomFields = true;
+										showExtendedFields = false;
+										showAiCorrection = false;
+									}
+								);
+							}}
+						/>
+					{/snippet}</ItemCoreFields
+				>
+
 				{#key editedItem.reviewId}
 					<ProductResearch
 						bind:this={research}
@@ -452,26 +561,6 @@
 						}}
 					/>
 				{/key}
-				<CaptureProfileSelector
-					value={editedItem.entity_type_id}
-					disabled={isProcessing}
-					reviewOnly
-					onChange={(entityTypeId) => {
-						if (!entityTypeId) return;
-						const identity = editedItem.reviewId;
-						void editor.changeProfile(
-							entityTypeId,
-							() => workflow.activeReviewDraft?.reviewId === identity,
-							() => workflow.activeReviewDraft?.custom_fields,
-							(updates) => {
-								workflow.updateReviewDraft(updates, identity);
-								showCustomFields = true;
-								showExtendedFields = false;
-								showAiCorrection = false;
-							}
-						);
-					}}
-				/>
 				{#if editedItem.entity_type_id || editedItem.template_id}
 					<details class="text-caption text-neutral-400">
 						<summary class="min-h-touch cursor-pointer py-3">{t('About native templates')}</summary>
@@ -482,19 +571,6 @@
 						</p>
 					</details>
 				{/if}
-				<!-- Core fields: name, quantity, description -->
-				<ItemCoreFields
-					bind:name={() => editedItem!.name, (name) => workflow.updateReviewDraft({ name })}
-					bind:quantity={
-						() => editedItem!.quantity, (quantity) => workflow.updateReviewDraft({ quantity })
-					}
-					bind:description={
-						() => editedItem!.description,
-						(description) => workflow.updateReviewDraft({ description })
-					}
-					idPrefix="review"
-				/>
-
 				<!-- Asset ID field -->
 				<AssetIdInput
 					identity={currentItem}
@@ -604,9 +680,29 @@
 		class="bottom-nav-offset fixed z-40 border-t border-neutral-700 bg-neutral-900/95 backdrop-blur-lg inset-x-0"
 	>
 		<AppContainer>
-			<!-- Item counter in footer for mobile - positioned above bottom nav -->
-			<div class="flex items-center justify-center py-3 md:hidden">
-				<span class="text-body-sm font-medium text-neutral-300">
+			<div
+				class="flex items-center {canGoBack || researchAction?.count
+					? 'justify-between gap-2 px-4'
+					: 'justify-center py-3 md:hidden'}"
+			>
+				{#if researchAction?.count}
+					<button
+						type="button"
+						class="min-h-touch text-left text-body-sm font-medium text-neutral-300 hover:underline"
+						disabled={researchAction.busy || isProcessing}
+						onclick={() => research?.discardSuggestions()}>{t('Discard suggestions')}</button
+					>
+				{:else if canGoBack}
+					<button
+						type="button"
+						class="flex min-h-touch items-center gap-1 text-body-sm font-medium text-primary-300"
+						onclick={() => moveReview('previous')}
+						disabled={isProcessing}
+					>
+						<ChevronLeft size={18} />{t('Previous item')}
+					</button>
+				{/if}
+				<span role="status" aria-atomic="true" class="text-body-sm font-medium text-neutral-300">
 					{t('Item')}
 					{currentIndex + 1}
 					{t('of')}
@@ -620,7 +716,9 @@
 				{:else if researchAction?.count}
 					{#if researchAction.selected}
 						<Button variant="secondary" onclick={() => research?.showResult()}
-							>{t('Suggestions')}</Button
+							><ArrowUp size={16} aria-hidden="true" class="hidden shrink-0 min-[25rem]:block" />{t(
+								'Suggestions'
+							)}</Button
 						>
 						<Button variant="primary" full disabled={isProcessing} onclick={() => research?.adopt()}
 							>{t(researchAction.selected === 1 ? 'Adopt {count} field' : 'Adopt {count} fields', {
@@ -638,8 +736,13 @@
 				{:else}
 					{#if !workflow.isEditingFailedItem}
 						<div class="flex-1">
-							<Button variant="secondary" full onclick={skipItem} disabled={isProcessing}>
-								<ChevronsRight size={20} strokeWidth={1.5} />
+							<Button
+								variant="secondary"
+								full
+								onclick={() => moveReview('skip')}
+								disabled={isProcessing}
+							>
+								<ChevronsRight size={20} strokeWidth={1.5} class="hidden min-[24rem]:block" />
 								<span>{t('Skip')}</span>
 							</Button>
 						</div>
@@ -651,8 +754,13 @@
 							disabled: isProcessing || workflow.isEditingFailedItem,
 						}}
 					>
-						<Button variant="primary" full onclick={confirmItem} disabled={isProcessing}>
-							<Check size={20} strokeWidth={2} />
+						<Button
+							variant="primary"
+							full
+							onclick={() => moveReview('confirm')}
+							disabled={isProcessing}
+						>
+							<Check size={20} strokeWidth={2} class="hidden min-[24rem]:block" />
 							<span>{workflow.isEditingFailedItem ? t('Save Changes') : t('Confirm')}</span>
 						</Button>
 						{#if !workflow.isEditingFailedItem}

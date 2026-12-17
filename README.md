@@ -8,7 +8,7 @@ An independent fork of **[Duelion/homebox-companion](https://github.com/Duelion/
 
 This fork focuses on **native Homebox templates, optional product research, and a German/English capture interface**. It is intended for turning photos of tools, parts, equipment, and other possessions into useful inventory records—not just photo captions.
 
-> An unofficial companion to [Homebox](https://github.com/sysadminsmedia/homebox), not affiliated with the Homebox project. Fork releases and support are separate from the original Companion project; `0.5.2` is a fork version, not an upstream version.
+> An unofficial companion to [Homebox](https://github.com/sysadminsmedia/homebox), not affiliated with the Homebox project. Fork releases and support are separate from the original Companion project; `0.6.0` is a fork version, not an upstream version.
 
 ## What is different in this fork?
 
@@ -29,8 +29,8 @@ The original **photo → AI detection → review → Homebox** workflow, AI chat
 
 1. **Connect to Homebox** and choose a collection and location. A configured Homebox API key bypasses the login screen; otherwise use Homebox username/password login.
 2. **Choose a capture profile.** Automatic suggestion uses existing Homebox types. Select a type yourself when needed, or choose **Default (no capture profile)** for the legacy path.
-3. **Take or upload photos.** By default, multiple photos are views of **one item**. Turn on **One item per photo** before selecting photos when capturing separate items; this is not object splitting within each photo.
-4. **Analyze, review, and edit.** Check the item, quantities, identifiers, native fields, and description. Navigating back or visiting Settings does not automatically reanalyze the draft.
+3. **Take or upload photos.** By default, multiple photos are views of **one item**. Use **Next item** for a new group, or turn on **One item per photo** for one view per item; this is not object splitting within each photo.
+4. **Analyze or fill in manually, then review.** Check the item, quantities, identifiers, native fields, and description. Navigating back or visiting Settings does not automatically reanalyze the draft.
 5. **Optionally research product data** for a supported native-template item. Choose **Research this item**, review the proposals and sources, edit/select fields, and explicitly adopt them. Capture and saving work without research.
 6. **Save to Homebox.** If creation or a photo upload has an uncertain outcome, inspect the linked item and retained originals rather than blindly submitting again.
 
@@ -42,9 +42,11 @@ You need a running [Homebox](https://github.com/sysadminsmedia/homebox) instance
 
 ### Test image
 
-The test image for this version is **`ghcr.io/bennyb21/homebox-companion:0.5.2`** for **`linux/amd64`**. Pin `0.5.2` to stay on this version. **`garage-test`** moves with new test builds. This fork does not advertise an ARM64 image or a `latest`/`stable` tag.
+The test image for this version is **`ghcr.io/bennyb21/homebox-companion:0.6.0`** for **`linux/amd64`**. Pin `0.6.0` to stay on this version. **`garage-test`** moves with new test builds. This fork does not advertise an ARM64 image or a `latest`/`stable` tag.
 
-**New in 0.5.2:** Resume a [local draft](docs/research-ui.md#resuming-a-local-draft-052) with its photos, edited suggestions and selection. There is no separate 15-minute window or need to repeat a paid search after restarting Companion. Another scan cannot silently replace the saved draft. This version also includes the December dependency fixes. Publishing a new image does not update an existing installation.
+**New in 0.6.0:** Capture several items with multiple views each. Start a new group with **Next item**, or add another view to an earlier one. [Fill in manually](docs/native-capture.md#fill-in-manually) to skip vision or complete missing groups without reanalyzing successful ones. On mobile, compare identifiers and research suggestions, then [step back](docs/research-ui.md#comparing-suggestions-and-stepping-back) without losing edits or repeating a lookup.
+
+[Local draft recovery](docs/research-ui.md#resuming-a-local-draft-052) includes photos, edited suggestions and selection. Publishing a new image does not update an existing installation.
 
 ### Docker Compose
 
@@ -55,7 +57,7 @@ For a new installation, use the repository's [`docker-compose.yml`](docker-compo
 ```yaml
 services:
   homebox-companion:
-    image: ghcr.io/bennyb21/homebox-companion:0.5.2
+    image: ghcr.io/bennyb21/homebox-companion:0.6.0
     platform: linux/amd64
     container_name: homebox-companion
     restart: always

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "homebox-companion"
-version = "0.5.2"
+version = "0.6.0"
 description = "Homebox Companion fork with native Homebox templates, optional product research and a German/English UI"
 readme = "README.md"
 license = {text = "GPL-3.0-or-later"}
