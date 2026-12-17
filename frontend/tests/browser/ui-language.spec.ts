@@ -191,42 +191,39 @@ for (const locale of ['de-DE', 'en-US']) {
 					await panel.evaluate((el) =>
 						window.scrollTo(0, window.scrollY + el.getBoundingClientRect().top - 80)
 					);
-					await page.screenshot({
-						path: report
-							? `${report}/draft-compact-${de ? 'de' : 'en'}-${width}.png`
-							: test.info().outputPath(`draft-compact-${width}.png`),
-					});
+					// These are optional report images, not visual baselines. On HiDPI WebKit
+					// encoding them can consume much of the end-to-end test's time budget.
+					await expect(panel).toBeInViewport();
+					if (report) {
+						await page.screenshot({
+							path: `${report}/draft-compact-${de ? 'de' : 'en'}-${width}.png`,
+						});
+					}
 				}
 				await panel
 					.getByText(de ? 'Unveränderte Felder (1)' : 'Unchanged fields (1)', { exact: true })
 					.click();
 				await panel.getByLabel('Part number', { exact: true }).fill('AB-123-EDIT');
 				await panel.locator('[data-proposal-index="0"] input[type="checkbox"]').check();
+				const adopt = page.getByRole('button', {
+					name: de ? '3 Felder übernehmen' : 'Adopt 3 fields',
+					exact: true,
+				});
 				for (const width of [1280, 390]) {
 					await page.setViewportSize({ width, height: 1000 });
 					await page.evaluate(() => window.scrollTo(0, 0));
-					await screenshot(page, `draft-research-${de ? 'de' : 'en'}-${width}`);
-					await page
-						.getByRole('button', {
-							name: de ? '3 Felder übernehmen' : 'Adopt 3 fields',
-							exact: true,
-						})
-						.scrollIntoViewIfNeeded();
-					await page.screenshot({
-						path: report
-							? `${report}/draft-controls-${de ? 'de' : 'en'}-${width}.png`
-							: test.info().outputPath(`draft-controls-${width}.png`),
-					});
+					await expect(adopt).toBeInViewport({ ratio: 1 });
+					if (report) {
+						await screenshot(page, `draft-research-${de ? 'de' : 'en'}-${width}`);
+						await page.screenshot({
+							path: `${report}/draft-controls-${de ? 'de' : 'en'}-${width}.png`,
+						});
+					}
 					expect(
 						await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 					).toBe(true);
 				}
-				await page
-					.getByRole('button', {
-						name: de ? '3 Felder übernehmen' : 'Adopt 3 fields',
-						exact: true,
-					})
-					.click();
+				await adopt.click();
 				await expect(page.locator('[id="review-cf-Part number"]')).toHaveValue('AB-123-EDIT');
 				await panel
 					.getByRole('link', { name: de ? 'Recherche-Einstellungen' : 'Research settings' })
@@ -258,7 +255,7 @@ for (const locale of ['de-DE', 'en-US']) {
 				await expect(
 					page.getByRole('heading', { name: de ? 'Success!' : 'Erfolgreich!', exact: true })
 				).toBeVisible();
-				await screenshot(page, `success-switched-${de ? 'en' : 'de'}`);
+				if (report) await screenshot(page, `success-switched-${de ? 'en' : 'de'}`);
 				expect(
 					api.requests.filter((r) => r.method() === 'POST' && r.url().endsWith('/vision/detect'))
 				).toHaveLength(1);
