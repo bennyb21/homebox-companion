@@ -200,7 +200,7 @@ test('failed storage reports an unsaved draft and retry reaches a completed chec
 	});
 });
 
-test('Start Fresh removes the unconfirmed overlay without resurrecting it after reload', async ({
+test('Discard draft removes the unconfirmed overlay without resurrecting it after reload', async ({
 	page,
 	api,
 }) => {
@@ -213,7 +213,8 @@ test('Start Fresh removes the unconfirmed overlay without resurrecting it after 
 	await saved(page);
 	await page.reload();
 	await expect(page).toHaveURL(/\/location$/);
-	await page.getByRole('button', { name: 'Start Fresh', exact: true }).click();
+	page.once('dialog', (dialog) => dialog.accept());
+	await page.getByRole('button', { name: 'Discard draft', exact: true }).click();
 	await expect.poll(async () => readDrafts(page, 'deployment:user:g1')).toEqual([]);
 	await page.reload();
 	await expect(page.getByRole('button', { name: 'Resume Session', exact: true })).toHaveCount(0);

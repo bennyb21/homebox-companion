@@ -45,7 +45,7 @@
 			case 'submitting':
 				return t('submitting items');
 			default:
-				return 'in progress';
+				return t('in progress');
 		}
 	}
 </script>
@@ -63,21 +63,26 @@
 				<RefreshCw class="text-primary-400" size={20} strokeWidth={1.5} />
 			</div>
 
-			<div class="flex-1">
-				<h3 class="text-body font-semibold text-primary-100">{t('Session Recovery Available')}</h3>
+			<div class="min-w-0 flex-1 wrap-break-word">
+				<h3 class="text-body font-semibold text-primary-100">
+					{summary.locationName || t('Local draft')}
+				</h3>
 				<p class="mt-1 text-body-sm text-primary-200/80">
-					{t('You were')}
-					{getStatusText(summary.status)}
-					{#if summary.locationName}
-						{t('at')} <span class="font-medium text-primary-100">{summary.locationName}</span>
-					{/if}
-					{summary.ageText}.
+					{t('Last step:')}
+					{getStatusText(summary.status)} · {summary.ageText}
 				</p>
 			</div>
 		</div>
 
 		<!-- Session details -->
 		<div class="mb-4 flex flex-wrap gap-x-4 gap-y-2 text-caption text-primary-200/70">
+			{#if summary.itemCount > 0 && !summary.confirmedCount}
+				<span
+					>{t(summary.itemCount === 1 ? '{count} item' : '{count} items', {
+						count: summary.itemCount,
+					})}</span
+				>
+			{/if}
 			{#if summary.imageCount > 0}
 				<div class="flex items-center gap-1.5">
 					<ImageIcon size={14} strokeWidth={1.5} />
@@ -114,7 +119,7 @@
 				{/if}
 			</Button>
 			<Button variant="ghost" onclick={onDismiss} disabled={loading}>
-				<span>{t('Start Fresh')}</span>
+				<span>{t('Discard draft')}</span>
 			</Button>
 		</div>
 	</div>

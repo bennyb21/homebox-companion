@@ -353,15 +353,9 @@ test('unconfirmed photo draft does not expire after seven days', async ({ page }
 	await page.goto('/location');
 	await expect(page.getByRole('button', { name: /Resume/ })).toBeVisible();
 	expect(await readDrafts(page, scope)).toHaveLength(1);
-	await page.getByRole('button', { name: /Storage/ }).click();
-	await page.getByRole('button', { name: 'Select current location' }).click();
-	await page.getByRole('button', { name: 'Continue to Capture' }).click();
-	await expect(page).toHaveURL(/location$/);
-	await expect(
-		page.getByText('Resume or explicitly discard the retained upload draft first.', { exact: true })
-	).toBeVisible();
+	await expect(page.getByRole('button', { name: /Storage|Continue to Capture/ })).toHaveCount(0);
 	expect((await readDrafts(page, scope))[0].id).toBe(draft.id);
 	page.once('dialog', (dialog) => dialog.dismiss());
-	await page.getByRole('button', { name: 'Start Fresh' }).click();
+	await page.getByRole('button', { name: 'Discard draft' }).click();
 	expect((await readDrafts(page, scope))[0].id).toBe(draft.id);
 });

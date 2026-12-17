@@ -79,6 +79,20 @@ function hasUnconfirmedWrites(session: StoredSession): boolean {
 	);
 }
 
+function hasDraftContent(session: StoredSession): boolean {
+	return (
+		session.status !== 'complete' &&
+		session.status !== 'idle' &&
+		!!(
+			session.images?.length ||
+			session.detectedItems?.length ||
+			session.confirmedItems?.length ||
+			session.activeReviewDraft ||
+			session.removedItems?.length
+		)
+	);
+}
+
 function isSessionExpired(session: StoredSession): boolean {
 	if (hasUnconfirmedWrites(session)) return false;
 	const age = Date.now() - session.createdAt;
@@ -124,11 +138,13 @@ function getDb(): Promise<IDBPDatabase> {
 // =============================================================================
 
 export interface SessionSummary {
+	id: string;
 	hasUnconfirmedWrites?: boolean;
 	/** Age of session in human-readable format (e.g., "2 hours ago") */
 	ageText: string;
 	/** Number of captured images */
 	imageCount: number;
+	itemCount: number;
 	/** Location name if set */
 	locationName: string | null;
 	/** Current workflow status */
@@ -177,23 +193,11 @@ export async function hasRecoverableSession(scope = captureSessionScope()): Prom
 		// Check TTL expiration
 		if (isSessionExpired(session)) {
 			log.info('Session expired (TTL), clearing');
-			await clear(scope);
+			await clear(scope, session.id);
 			return false;
 		}
 
-		// Don't recover complete or idle sessions
-		if (session.status === 'complete' || session.status === 'idle') {
-			log.debug('Session in terminal state, not recoverable');
-			return false;
-		}
-
-		// Must have some meaningful state to recover
-		const hasImages = session.images && session.images.length > 0;
-		const hasItems =
-			(session.detectedItems && session.detectedItems.length > 0) ||
-			(session.confirmedItems && session.confirmedItems.length > 0);
-
-		return hasImages || hasItems;
+		return hasUnconfirmedWrites(session) || hasDraftContent(session);
 	} catch (error) {
 		log.warn('Error checking for recoverable session:', error);
 		return false;
@@ -217,8 +221,14 @@ export async function getSessionSummary(
 		if (!session) return null;
 
 		return {
+			id: session.id,
 			ageText: formatAge(session.updatedAt),
-			imageCount: session.images?.length ?? 0,
+			imageCount:
+				session.images?.reduce(
+					(count, image) => count + 1 + (image.additionalDataUrls?.length ?? 0),
+					0
+				) ?? 0,
+			itemCount: session.detectedItems?.length || session.images?.length || 0,
 			locationName: session.locationName,
 			status: session.status,
 			confirmedCount: session.confirmedItems?.length ?? 0,
@@ -252,7 +262,7 @@ export async function load(scope = captureSessionScope()): Promise<StoredSession
 		if (isSessionExpired(session)) {
 			const ageDays = Math.floor((Date.now() - session.createdAt) / (1000 * 60 * 60 * 24));
 			log.info(`Session expired (${ageDays} days old), clearing`);
-			await clear(scope);
+			await clear(scope, session.id);
 			return null;
 		}
 
@@ -295,9 +305,14 @@ export async function save(
 
 		const tx = db.transaction(STORE_NAME, 'readwrite');
 		const previous: StoredSession | undefined = await tx.store.get(key);
-		if (previous && previous.id !== session.id && hasUnconfirmedWrites(previous)) {
+		// Recheck inside the write transaction: an older tab may have missed the recovery banner.
+		if (
+			previous &&
+			previous.id !== session.id &&
+			(hasUnconfirmedWrites(previous) || (!isSessionExpired(previous) && hasDraftContent(previous)))
+		) {
 			await tx.done;
-			log.warn('Retained upload draft must be resumed or explicitly discarded before a new scan');
+			log.warn('Existing draft must be resumed or explicitly discarded before a new scan');
 			return false;
 		}
 		await tx.store.put(session, key);
@@ -318,14 +333,18 @@ export async function save(
  * Clear the stored session.
  * Called on successful submission, logout, "start fresh", etc.
  */
-export async function clear(scope = captureSessionScope()): Promise<void> {
+export async function clear(scope: SessionScope, expectedId: string): Promise<void> {
 	if (!browser) return;
 	if (!scope) return;
 
 	try {
 		const db = await getDb();
-		await db.delete(STORE_NAME, sessionKey(scope));
-		log.info('Session cleared');
+		const key = sessionKey(scope);
+		const tx = db.transaction(STORE_NAME, 'readwrite');
+		const stored: StoredSession | undefined = await tx.store.get(key);
+		// A failed autosave in a second tab must not let its discard clear the first tab's work.
+		if (stored && stored.id === expectedId) await tx.store.delete(key);
+		await tx.done;
 	} catch (error) {
 		log.warn('Error clearing session:', error);
 		// Don't throw - cleanup failures are non-critical

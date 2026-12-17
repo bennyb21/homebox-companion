@@ -16,6 +16,29 @@ The **One item per photo** sliding switch starts off for a new session. Off mean
 
 **Saved photo quality — not AI input** expands storage-quality and close-up guidance. Changing stored photo quality does not promise more detail in AI input.
 
+## Resuming a local draft (0.5.2)
+
+When a recoverable draft exists in this browser for the current account and
+collection, choose **Resume Session** or confirm **Discard draft** before
+starting over. The card counts all photos, including additional views of the
+same item. A different scan cannot replace or clear this saved draft on
+autosave or reset. This does not merge concurrent edits of the same session.
+Normal drafts still expire after seven days; [retained uploads](attachment-persistence.md)
+with uncertain outcomes keep their existing protection.
+
+While suggestions are open, the review footer shows the result or adopts the
+selected fields. To proceed without them, choose **Discard suggestions**.
+Adoption only changes the draft. Confirm the item, then submit from the summary.
+Reloading a saved review restores the proposals, edits and checked fields for
+that item without repeating a paid lookup. It does not extend the server's
+15-minute adoption window. A server restart can also end that window.
+If the review is unavailable or stale, keep the suggested text for comparison
+and copy any needed values before discarding it. No fields are adopted on failure.
+
+The separate saved-jobs page preserves edits and selections while refreshing
+or completing another job **on the same page**, provided the item's proposal
+list is unchanged. Those edits are not saved across a full page reload.
+
 ## Which research model is used?
 
 The compact **profile · model** line beside item lookup comes from the canonical saved research assignment, not from a profile's name. **Research settings** opens Settings, where **Edit selected profile** opens the central AI Models editor for that profile. Settings also displays the effective assignment. **Return to item draft** returns to the retained review draft without starting research or confirming the item.

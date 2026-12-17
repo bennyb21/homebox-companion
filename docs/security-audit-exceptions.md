@@ -544,3 +544,21 @@ and fresh review before leaving the private usability pilot.
 [GHSA-cf2h-pxjq-68xw]: https://github.com/advisories/GHSA-cf2h-pxjq-68xw
 [GHSA-m6qr-m48x-3xhh]: https://github.com/advisories/GHSA-m6qr-m48x-3xhh
 [GHSA-3924-r96c-gp9w]: https://github.com/advisories/GHSA-3924-r96c-gp9w
+
+## 0.5.2 local draft and research UI reassessment
+
+Reviewed against `613e7a6ffa4d66ca59fd51ac748cc357ad5c8f3f` for the same
+private pilot. The UI stores editable proposals and the lookup reference in
+its existing account/collection-scoped IndexedDB draft. It renders text via
+Svelte bindings, reuses the existing HTTP(S) citation links, and does not
+introduce a raw-HTML sink, new provider call or server endpoint. Restoring
+suggestions does not authorize applying them: the existing server still
+checks scope, expiry, revision, current values and template fingerprint.
+
+The static adapter, disabled SSR and prerendering, Python static serving and
+build configuration remain unchanged. No enhanced form actions, `setHeaders`,
+remote functions, `$app/server`, `query.batch` or runtime deepmerge use were
+added. Only fourteen affected client source hashes and two frontend manifest
+and lock hashes are renewed. The latter change only the application version;
+the dependency graph and accepted advisory objects are unchanged. This scoped
+source review neither expands the pilot exceptions nor authorizes publication.

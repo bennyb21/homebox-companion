@@ -12,18 +12,17 @@
 		expanded: boolean;
 		loading: boolean;
 		onToggle: () => void;
-		onCorrect: (prompt: string) => void;
+		onCorrect: (prompt: string) => Promise<boolean>;
 	}
 
 	let { expanded, loading, onToggle, onCorrect }: Props = $props();
 
 	let correctionPrompt = $state('');
 
-	function handleCorrect() {
-		if (correctionPrompt.trim()) {
-			onCorrect(correctionPrompt);
+	async function handleCorrect() {
+		const prompt = correctionPrompt;
+		if (!loading && prompt.trim() && (await onCorrect(prompt)) && correctionPrompt === prompt)
 			correctionPrompt = '';
-		}
 	}
 </script>
 

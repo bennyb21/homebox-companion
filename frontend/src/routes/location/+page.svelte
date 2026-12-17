@@ -56,7 +56,7 @@
 	let showQrScanner = $state(false);
 
 	// Session recovery state
-	let hasRecovery = $state(false);
+	let checkingRecovery = $state(true);
 	let recoverySummary = $state<SessionSummary | null>(null);
 	let isRecovering = $state(false);
 	let isProcessingQr = $state(false);
@@ -99,12 +99,13 @@
 
 		// Check for recoverable session
 		try {
-			hasRecovery = !scanWorkflow.visitingLocation && (await scanWorkflow.hasRecoverableSession());
-			if (hasRecovery) {
+			if (!scanWorkflow.visitingLocation && (await scanWorkflow.hasRecoverableSession())) {
 				recoverySummary = await scanWorkflow.getRecoverySummary();
 			}
 		} catch (err) {
 			log.warn('Failed to check for recoverable session:', err);
+		} finally {
+			checkingRecovery = false;
 		}
 
 		await locationNavigator.loadTree();
@@ -154,10 +155,7 @@
 	}
 
 	function continueToCapture() {
-		if (hasRecovery && recoverySummary?.hasUnconfirmedWrites) {
-			showToast(t('Resume or explicitly discard the retained upload draft first.'), 'warning');
-			return;
-		}
+		if (checkingRecovery || recoverySummary) return;
 		if (!locationStore.selected) {
 			showToast(t('Please select a location'), 'warning');
 			return;
@@ -277,7 +275,6 @@
 		try {
 			const success = await scanWorkflow.recover();
 			if (success) {
-				hasRecovery = false;
 				recoverySummary = null;
 				showToast(t('Session recovered!'), 'success');
 				// Navigate based on recovered status
@@ -289,31 +286,36 @@
 				}
 			} else {
 				showToast(t('Failed to recover session'), 'error');
-				hasRecovery = false;
 			}
 		} catch (err) {
 			log.error('Recovery failed:', err);
-			showToast('Failed to recover session', 'error');
-			hasRecovery = false;
+			showToast(t('Failed to recover session'), 'error');
 		} finally {
 			isRecovering = false;
 		}
 	}
 
 	async function handleDismissRecovery() {
-		if (
-			recoverySummary?.hasUnconfirmedWrites &&
-			!window.confirm(
-				t(
+		if (isRecovering || !recoverySummary) return;
+		const warning = recoverySummary.hasUnconfirmedWrites
+			? t(
 					'Discard retained photos and unconfirmed upload records? Resume to download originals and check the known Homebox items first. This cannot undo Homebox writes.'
 				)
-			)
-		)
-			return;
-		await scanWorkflow.clearPersistedSession();
-		hasRecovery = false;
-		recoverySummary = null;
-		showToast(t('Previous session cleared'), 'info');
+			: t('Discard this local draft, including photos and edits?');
+		if (!window.confirm(warning)) return;
+		isRecovering = true;
+		try {
+			await scanWorkflow.clearPersistedSession(recoverySummary.id);
+			if (await scanWorkflow.hasRecoverableSession()) {
+				recoverySummary = await scanWorkflow.getRecoverySummary();
+				showToast(t('Could not discard draft.'), 'error');
+				return;
+			}
+			recoverySummary = null;
+			showToast(t('Previous session cleared'), 'info');
+		} finally {
+			isRecovering = false;
+		}
 	}
 </script>
 
@@ -328,19 +330,15 @@
 	<div class="animate-in">
 		<StepIndicator currentStep={1} />
 
-		<h2 class="mb-1 text-h2 text-neutral-100">{t('Select Location')}</h2>
-		<p class="mb-6 text-body-sm text-neutral-400">{t('Choose where your items will be stored')}</p>
-
-		{#if hasRecovery && recoverySummary && (!locationStore.selected || recoverySummary.hasUnconfirmedWrites)}
-			<RecoveryBanner
-				summary={recoverySummary}
-				onResume={handleResumeSession}
-				onDismiss={handleDismissRecovery}
-				loading={isRecovering}
-			/>
+		<h2 class="mb-1 text-h2 text-neutral-100">
+			{t(recoverySummary ? 'Saved draft' : 'Select Location')}
+		</h2>
+		{#if !checkingRecovery && !recoverySummary}
+			<p class="mb-6 text-body-sm text-neutral-400">
+				{t('Choose where your items will be stored')}
+			</p>
 		{/if}
-
-		{#if locationStore.selected}
+		{#if locationStore.selected && !checkingRecovery && !recoverySummary}
 			<BackLink
 				href="/location"
 				label={t('Choose a different location')}
@@ -348,7 +346,14 @@
 			/>
 		{/if}
 
-		{#if locationNavigator.isLoading}
+		{#if recoverySummary}
+			<RecoveryBanner
+				summary={recoverySummary}
+				onResume={handleResumeSession}
+				onDismiss={handleDismissRecovery}
+				loading={isRecovering}
+			/>
+		{:else if checkingRecovery || locationNavigator.isLoading}
 			<!-- Skeleton loading state -->
 			<div class="space-y-3">
 				<!-- Search skeleton -->

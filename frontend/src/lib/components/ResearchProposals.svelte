@@ -26,15 +26,18 @@
 
 {#snippet row(proposal: ResearchProposal, index: number)}
 	<div class="space-y-1" data-proposal-index={index}>
-		<div class="flex items-center gap-2">
-			<input
-				type="checkbox"
-				id="{prefix}-select-{index}"
-				aria-label={t('Adopt {p0}', { p0: researchProposalLabel(proposal) })}
-				bind:group={selected}
-				value={index}
-				{disabled}
-			/>
+		<div class="flex items-center">
+			<label class="flex min-h-touch min-w-touch cursor-pointer items-center justify-center">
+				<input
+					class="size-5"
+					type="checkbox"
+					id="{prefix}-select-{index}"
+					aria-label={t('Adopt {p0}', { p0: researchProposalLabel(proposal) })}
+					bind:group={selected}
+					value={index}
+					{disabled}
+				/></label
+			>
 			<label
 				id="{prefix}-label-{index}"
 				for="{prefix}-value-{index}"
@@ -76,6 +79,7 @@
 		>
 			<input
 				type="checkbox"
+				class="size-5"
 				checked={allSelected}
 				indeterminate={selectedCount > 0 && !allSelected}
 				onchange={(event) => {

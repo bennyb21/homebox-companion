@@ -10,6 +10,7 @@
  * - Base64 data URLs preserve image bytes across reloads
  */
 import { createUuidV4 } from '$lib/utils/uuid';
+import type { PendingResearch } from '$lib/api/research';
 import type { PhotoAttempt } from '$lib/api/items';
 
 import type {
@@ -106,6 +107,7 @@ export interface StoredSession {
 	currentReviewIndex: number;
 	/** Unconfirmed edits, separate from canonical detections and confirmed rows. */
 	activeReviewDraft?: StoredReviewItem;
+	pendingResearch?: PendingResearch;
 
 	// Analysis state (for partial_analysis recovery)
 	imageStatuses?: Record<number, ImageAnalysisStatus>;

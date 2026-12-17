@@ -45,6 +45,8 @@
 
 	// Get workflow reference
 	const workflow = scanWorkflow;
+	let research = $state<ReturnType<typeof ProductResearch>>();
+	const researchAction = $derived(research?.actionState());
 
 	onNavigate(async ({ to }) => {
 		if (!to || to.url.pathname === resolve('/review')) return;
@@ -269,7 +271,7 @@
 	}
 
 	async function handleAiCorrection(correctionPrompt: string) {
-		if (!editedItem) return;
+		if (!editedItem) return false;
 		const reviewedItemId = currentItem?.reviewId;
 		const corrected = await editor.correct(
 			editedItem,
@@ -282,6 +284,7 @@
 			() => editedItem?.tag_ids
 		);
 		if (corrected) showAiCorrection = false;
+		return corrected;
 	}
 
 	function setReviewImages(images: File[]) {
@@ -434,6 +437,9 @@
 			<div class="space-y-5 p-4">
 				{#key editedItem.reviewId}
 					<ProductResearch
+						bind:this={research}
+						initial={workflow.pendingResearch}
+						onpending={(reviewId, pending) => workflow.updateResearchDraft(reviewId, pending)}
 						item={editedItem}
 						onadopt={(patch, itemPatch) => {
 							workflow.updateReviewDraft({
@@ -563,13 +569,16 @@
 					{maxImages}
 				/>
 
-				<!-- AI Correction panel -->
-				<AiCorrectionPanel
-					expanded={showAiCorrection}
-					loading={isProcessing}
-					onToggle={toggleAiCorrection}
-					onCorrect={handleAiCorrection}
-				/>
+				{#if !editedItem.entity_type_id && !editedItem.template_id}
+					{#key editedItem.reviewId}
+						<AiCorrectionPanel
+							expanded={showAiCorrection}
+							loading={isProcessing}
+							onToggle={toggleAiCorrection}
+							onCorrect={handleAiCorrection}
+						/>
+					{/key}
+				{/if}
 			</div>
 		</div>
 	{:else}
@@ -606,29 +615,51 @@
 			</div>
 			<!-- Action buttons -->
 			<div class="flex gap-3 px-4 pb-4">
-				{#if !workflow.isEditingFailedItem}
-					<div class="flex-1">
-						<Button variant="secondary" full onclick={skipItem} disabled={isProcessing}>
-							<ChevronsRight size={20} strokeWidth={1.5} />
-							<span>{t('Skip')}</span>
+				{#if researchAction?.busy}
+					<Button full disabled variant="secondary">{t('Processing...')}</Button>
+				{:else if researchAction?.count}
+					{#if researchAction.selected}
+						<Button variant="secondary" onclick={() => research?.showResult()}
+							>{t('Suggestions')}</Button
+						>
+						<Button variant="primary" full disabled={isProcessing} onclick={() => research?.adopt()}
+							>{t(researchAction.selected === 1 ? 'Adopt {count} field' : 'Adopt {count} fields', {
+								count: researchAction.selected,
+							})}</Button
+						>
+					{:else}
+						<Button variant="primary" full onclick={() => research?.showResult()}
+							>{t(
+								researchAction.count === 1 ? 'View {count} suggestion' : 'View {count} suggestions',
+								{ count: researchAction.count }
+							)}</Button
+						>
+					{/if}
+				{:else}
+					{#if !workflow.isEditingFailedItem}
+						<div class="flex-1">
+							<Button variant="secondary" full onclick={skipItem} disabled={isProcessing}>
+								<ChevronsRight size={20} strokeWidth={1.5} />
+								<span>{t('Skip')}</span>
+							</Button>
+						</div>
+					{/if}
+					<div
+						class="flex flex-1 items-center gap-1"
+						use:longpress={{
+							onLongPress: handleLongPressConfirm,
+							disabled: isProcessing || workflow.isEditingFailedItem,
+						}}
+					>
+						<Button variant="primary" full onclick={confirmItem} disabled={isProcessing}>
+							<Check size={20} strokeWidth={2} />
+							<span>{workflow.isEditingFailedItem ? t('Save Changes') : t('Confirm')}</span>
 						</Button>
+						{#if !workflow.isEditingFailedItem}
+							<InfoTooltip text={t('Long-press to confirm all remaining items at once.')} />
+						{/if}
 					</div>
 				{/if}
-				<div
-					class="flex flex-1 items-center gap-1"
-					use:longpress={{
-						onLongPress: handleLongPressConfirm,
-						disabled: isProcessing || workflow.isEditingFailedItem,
-					}}
-				>
-					<Button variant="primary" full onclick={confirmItem} disabled={isProcessing}>
-						<Check size={20} strokeWidth={2} />
-						<span>{workflow.isEditingFailedItem ? t('Save Changes') : t('Confirm')}</span>
-					</Button>
-					{#if !workflow.isEditingFailedItem}
-						<InfoTooltip text={t('Long-press to confirm all remaining items at once.')} />
-					{/if}
-				</div>
 			</div>
 		</AppContainer>
 	</div>

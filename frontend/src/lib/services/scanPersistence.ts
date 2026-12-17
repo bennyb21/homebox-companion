@@ -202,9 +202,11 @@ export class ScanPersistence {
 	getRecoverySummary(): Promise<storage.SessionSummary | null> {
 		return storage.getSessionSummary();
 	}
-	clear(scope: storage.SessionScope): Promise<void> {
+	clear(scope: storage.SessionScope, expectedId = this.sessionId): Promise<void> {
 		this.revision++;
-		const clear = this.writeQueue.then(() => storage.clear(scope));
+		const clear = this.writeQueue.then(() =>
+			expectedId ? storage.clear(scope, expectedId) : undefined
+		);
 		this.writeQueue = clear.catch(() => {});
 		return clear;
 	}

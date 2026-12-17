@@ -516,9 +516,10 @@
 				: t('All photos show one item and are analyzed together.')}
 		</p>
 		<p class="mb-3 text-body-sm text-neutral-200">
-			{images.length}
-			{images.length === 1 ? 'item' : 'items'} · {totalImageCount}
-			{totalImageCount === 1 ? 'photo' : 'photos'}
+			{t(images.length === 1 ? '{count} item' : '{count} items', { count: images.length })} · {t(
+				totalImageCount === 1 ? '{count} photo' : '{count} photos',
+				{ count: totalImageCount }
+			)}
 		</p>
 		{#if workflow.legacyGrouping}
 			<p class="mb-3 text-caption text-warning-300">

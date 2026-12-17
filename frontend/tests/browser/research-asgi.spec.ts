@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures/test';
 import { json } from './fixtures/api';
 import { detectedItems } from './fixtures/data';
+import { readDrafts } from './helpers/recovery';
 import { researchAsgi } from './helpers/research-asgi';
 import { selectLocation, analyzePhotos } from './helpers/scan';
 import { uploadSyntheticPhoto } from '../fullstack/synthetic-photo';
@@ -283,6 +284,17 @@ test('real ASGI native identity adoption stays edited, selective and stale-safe'
 		await page.getByLabel('Adopt Manufacturer', { exact: true }).check();
 		await expect(page.getByLabel('Adopt Model number', { exact: true })).not.toBeChecked();
 		await page.screenshot({ path: test.info().outputPath('native-identity-review.png') });
+		await expect
+			.poll(async () => (await readDrafts(page))[0]?.pendingResearch)
+			.toMatchObject({
+				selected: [expect.any(Number)],
+				review: {
+					proposals: expect.arrayContaining([expect.objectContaining({ value: 'Reviewed maker' })]),
+				},
+			});
+		await page.reload();
+		await page.getByRole('button', { name: 'Resume Session' }).click();
+		await expect(page.getByLabel('Adopt Manufacturer', { exact: true })).toBeChecked();
 		await page.getByRole('button', { name: 'Adopt selected fields', exact: true }).click();
 		await expect(page.locator('#review-manufacturer')).toHaveValue('Reviewed maker');
 		await expect(page.getByLabel('Model Number', { exact: true })).toHaveValue('MODEL-A');
@@ -291,6 +303,11 @@ test('real ASGI native identity adoption stays edited, selective and stale-safe'
 		await page.getByRole('button', { name: 'Research this item', exact: true }).click();
 		await page.getByLabel('Adopt Model number', { exact: true }).check();
 		await page.getByLabel('Model Number', { exact: true }).fill('MODEL-MANUAL');
+		await expect
+			.poll(async () => (await readDrafts(page))[0]?.pendingResearch)
+			.toMatchObject({ stale: true });
+		await page.reload();
+		await page.getByRole('button', { name: 'Resume Session' }).click();
 		await page.getByRole('button', { name: 'Adopt selected fields', exact: true }).click();
 		await expect(
 			page.getByText('Draft changed; compare again before adoption.', { exact: true })
