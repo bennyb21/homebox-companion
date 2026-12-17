@@ -24,6 +24,12 @@ Before submitting, compare the full item names, photos and quantities. The summa
 
 For saved-item research, repeated names in the list show the asset ID and parent name when available. This may be a location or a container, not a full location path. If the labels still match, a distinguishing item ID is shown. These hints come from the listing; selecting an item does not start a search. The job still uses the original item ID.
 
+## Comparing suggestions and stepping back
+
+Check the item name and part, model or serial number above the draft suggestions. Tap a suggestion's heading to select it, or edit the value separately. The count includes folded unchanged fields. Expand **Show current value** to compare a long original text. Sources follow the comparison; open a link to check its origin. Selecting a field does not adopt it.
+
+During a batch, **Previous item** reopens the preceding item with its edits and keeps the current draft. Reopening withdraws that item's earlier confirmation: confirm it again or skip it to leave it out of the summary. Resolve open suggestions first by adopting or discarding them. Moving between items neither repeats research nor submits to Homebox.
+
 ## Resuming a local draft (0.5.2)
 
 When a recoverable draft exists in this browser for the current account and

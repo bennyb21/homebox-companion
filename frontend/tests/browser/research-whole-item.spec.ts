@@ -71,7 +71,7 @@ test('whole-item explicit research sends photos and supports edited selective ad
 		.getByLabel('Specifications', { exact: true })
 		.fill('Reviewed 10 mm');
 	await page.getByLabel('Adopt Specifications', { exact: true }).check();
-	await page.getByRole('button', { name: 'Adopt selected fields', exact: true }).click();
+	await page.getByRole('button', { name: 'Adopt 1 field', exact: true }).click();
 	await expect(page.locator('#review-cf-Specifications')).toHaveValue('Reviewed 10 mm');
 	expect(calls).toHaveLength(1);
 	await page.getByRole('button', { name: 'Research this item', exact: true }).click();

@@ -54,12 +54,10 @@ for (const [scenario, code] of [
 					'https://example.com/model'
 				);
 				await page.getByLabel('Adopt Specifications').check();
-				await page.getByRole('button', { name: 'Adopt selected fields', exact: true }).click();
+				await page.getByRole('button', { name: 'Adopt 1 field', exact: true }).click();
 				await expect(page.locator('#review-cf-Specifications')).toHaveValue('Steel, 12 mm');
 			} else {
-				await expect(
-					page.getByRole('button', { name: 'Adopt selected fields', exact: true })
-				).toHaveCount(0);
+				await expect(page.getByRole('button', { name: /^Adopt \d+ fields?$/ })).toHaveCount(0);
 				await page.getByText('Diagnostic details', { exact: true }).click();
 				await expect(page.getByText(code, { exact: true })).toBeVisible();
 				const details = page.getByRole('textbox', { name: 'Safe diagnostic details' });
@@ -298,7 +296,7 @@ test('real ASGI native identity adoption stays edited, selective and stale-safe'
 		await page.reload();
 		await page.getByRole('button', { name: 'Resume Session' }).click();
 		await expect(page.getByLabel('Adopt Manufacturer', { exact: true })).toBeChecked();
-		await page.getByRole('button', { name: 'Adopt selected fields', exact: true }).click();
+		await page.getByRole('button', { name: 'Adopt 1 field', exact: true }).click();
 		await expect(page.locator('#review-manufacturer')).toHaveValue('Reviewed maker');
 		await expect(page.getByLabel('Model Number', { exact: true })).toHaveValue('MODEL-A');
 		await expect(page.getByLabel('Serial Number', { exact: true })).toHaveValue('SERIAL-KEEP');
@@ -311,7 +309,7 @@ test('real ASGI native identity adoption stays edited, selective and stale-safe'
 			.toMatchObject({ stale: true });
 		await page.reload();
 		await page.getByRole('button', { name: 'Resume Session' }).click();
-		await page.getByRole('button', { name: 'Adopt selected fields', exact: true }).click();
+		await page.getByRole('button', { name: 'Adopt 1 field', exact: true }).click();
 		await expect(
 			page.getByText('Draft changed; compare again before adoption.', { exact: true })
 		).toBeVisible();

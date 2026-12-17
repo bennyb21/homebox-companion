@@ -44,6 +44,8 @@
 	import X from '@lucide/svelte/icons/x';
 	import SquarePen from '@lucide/svelte/icons/square-pen';
 	import ImageIcon from '@lucide/svelte/icons/image';
+	import ArrowUp from '@lucide/svelte/icons/arrow-up';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ChevronsRight from '@lucide/svelte/icons/chevrons-right';
 	import Check from '@lucide/svelte/icons/check';
 
@@ -102,6 +104,12 @@
 	const editor = new ReviewEditor();
 	let isAdvancing = $state(false);
 	const isProcessing = $derived(editor.isProcessing || isAdvancing);
+	const canGoBack = $derived(
+		currentIndex > 0 &&
+			!workflow.isEditingFailedItem &&
+			!researchAction?.busy &&
+			!researchAction?.count
+	);
 	const allImages = $derived([
 		...(editedItem?.originalFile ? [editedItem.originalFile] : []),
 		...(editedItem?.additionalImages ?? []),
@@ -224,32 +232,20 @@
 		goto(resolve('/capture'));
 	}
 
-	async function skipItem() {
-		if (isAdvancing) return;
+	async function moveReview(action: 'previous' | 'skip' | 'confirm') {
+		if (!editedItem || isProcessing || researchAction?.busy || researchAction?.count) return;
+		const identity = editedItem.reviewId;
 		isAdvancing = true;
 		try {
-			await workflow.skipItem();
+			if (action === 'previous') await workflow.previousItem();
+			else if (action === 'skip') await workflow.skipItem();
+			else await workflow.confirmItem(copyReviewItem(editedItem));
 			if (workflow.state.status === 'confirming') await goto(resolve('/summary'));
 			else if (workflow.state.status === 'capturing') await goto(resolve('/capture'));
-
-			// Scroll to top for next item
-			window.scrollTo({ top: 0, behavior: 'smooth' });
-		} finally {
-			isAdvancing = false;
-		}
-	}
-
-	async function confirmItem() {
-		if (!editedItem || isAdvancing) return;
-		isAdvancing = true;
-		try {
-			const item = copyReviewItem(editedItem);
-
-			await workflow.confirmItem(item);
-			if (workflow.state.status === 'confirming') await goto(resolve('/summary'));
-
-			// Scroll to top for next item
-			window.scrollTo({ top: 0, behavior: 'smooth' });
+			else if (currentItem?.reviewId !== identity) {
+				await tick();
+				window.scrollTo({ top: 0, behavior: 'instant' });
+			}
 		} finally {
 			isAdvancing = false;
 		}
@@ -684,9 +680,29 @@
 		class="bottom-nav-offset fixed z-40 border-t border-neutral-700 bg-neutral-900/95 backdrop-blur-lg inset-x-0"
 	>
 		<AppContainer>
-			<!-- Item counter in footer for mobile - positioned above bottom nav -->
-			<div class="flex items-center justify-center py-3 md:hidden">
-				<span class="text-body-sm font-medium text-neutral-300">
+			<div
+				class="flex items-center {canGoBack || researchAction?.count
+					? 'justify-between gap-2 px-4'
+					: 'justify-center py-3 md:hidden'}"
+			>
+				{#if researchAction?.count}
+					<button
+						type="button"
+						class="min-h-touch text-left text-body-sm font-medium text-neutral-300 hover:underline"
+						disabled={researchAction.busy || isProcessing}
+						onclick={() => research?.discardSuggestions()}>{t('Discard suggestions')}</button
+					>
+				{:else if canGoBack}
+					<button
+						type="button"
+						class="flex min-h-touch items-center gap-1 text-body-sm font-medium text-primary-300"
+						onclick={() => moveReview('previous')}
+						disabled={isProcessing}
+					>
+						<ChevronLeft size={18} />{t('Previous item')}
+					</button>
+				{/if}
+				<span role="status" aria-atomic="true" class="text-body-sm font-medium text-neutral-300">
 					{t('Item')}
 					{currentIndex + 1}
 					{t('of')}
@@ -700,7 +716,9 @@
 				{:else if researchAction?.count}
 					{#if researchAction.selected}
 						<Button variant="secondary" onclick={() => research?.showResult()}
-							>{t('Suggestions')}</Button
+							><ArrowUp size={16} aria-hidden="true" class="hidden shrink-0 min-[25rem]:block" />{t(
+								'Suggestions'
+							)}</Button
 						>
 						<Button variant="primary" full disabled={isProcessing} onclick={() => research?.adopt()}
 							>{t(researchAction.selected === 1 ? 'Adopt {count} field' : 'Adopt {count} fields', {
@@ -718,7 +736,12 @@
 				{:else}
 					{#if !workflow.isEditingFailedItem}
 						<div class="flex-1">
-							<Button variant="secondary" full onclick={skipItem} disabled={isProcessing}>
+							<Button
+								variant="secondary"
+								full
+								onclick={() => moveReview('skip')}
+								disabled={isProcessing}
+							>
 								<ChevronsRight size={20} strokeWidth={1.5} class="hidden min-[24rem]:block" />
 								<span>{t('Skip')}</span>
 							</Button>
@@ -731,7 +754,12 @@
 							disabled: isProcessing || workflow.isEditingFailedItem,
 						}}
 					>
-						<Button variant="primary" full onclick={confirmItem} disabled={isProcessing}>
+						<Button
+							variant="primary"
+							full
+							onclick={() => moveReview('confirm')}
+							disabled={isProcessing}
+						>
 							<Check size={20} strokeWidth={2} class="hidden min-[24rem]:block" />
 							<span>{workflow.isEditingFailedItem ? t('Save Changes') : t('Confirm')}</span>
 						</Button>

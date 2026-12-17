@@ -25,7 +25,7 @@ for (const locale of ['en-US', 'de-DE']) {
 					{
 						name: 'Description',
 						target: 'description',
-						current: 'Old text',
+						current: 'Original specification. '.repeat(7).trim(),
 						value: 'Technical description',
 						source_urls: [],
 						evidence: '',
@@ -119,6 +119,14 @@ for (const locale of ['en-US', 'de-DE']) {
 					exact: true,
 				});
 				await expect(master).toBeVisible();
+				const original = panel.getByText('Original specification. '.repeat(7).trim(), {
+					exact: true,
+				});
+				await expect(original).toBeHidden();
+				await panel
+					.getByText(de ? 'Bisherigen Wert anzeigen' : 'Show current value', { exact: true })
+					.click();
+				await expect(original).toBeVisible();
 				await expect(master).not.toBeChecked();
 				await expect(panel.locator('[data-proposal-index="0"]')).not.toBeVisible();
 				const writes = () => api.requests.filter((request) => request.method() !== 'GET').length;
@@ -154,12 +162,13 @@ for (const locale of ['en-US', 'de-DE']) {
 				const button =
 					mode === 'draft'
 						? de
-							? 'Ausgewählte Felder übernehmen'
-							: 'Adopt selected fields'
+							? '3 Felder übernehmen'
+							: 'Adopt 3 fields'
 						: de
 							? 'Auswahl in Homebox übernehmen'
 							: 'Apply selected to Homebox';
-				await panel.getByRole('button', { name: button, exact: true }).click();
+				const actions = mode === 'draft' ? page : panel;
+				await actions.getByRole('button', { name: button, exact: true }).click();
 				await expect(master).toBeDisabled();
 				await expect.poll(() => appliedBodies.length).toBe(1);
 				expect(appliedBodies[0]).toMatchObject({

@@ -906,9 +906,16 @@ class ScanWorkflow {
 		this.reviewService.updateCurrentItem(updates);
 	}
 
-	/** Navigate to previous item */
-	previousItem(): void {
+	async previousItem(): Promise<void> {
+		if (
+			this._status !== 'reviewing' ||
+			this.captureLocked ||
+			this.pendingResearch ||
+			!this.reviewService.hasPrevious
+		)
+			return;
 		this.reviewService.previousItem();
+		await this.persistAsync();
 	}
 
 	/** Navigate to next item */

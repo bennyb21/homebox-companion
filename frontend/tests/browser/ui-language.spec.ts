@@ -206,9 +206,9 @@ for (const locale of ['de-DE', 'en-US']) {
 					await page.setViewportSize({ width, height: 1000 });
 					await page.evaluate(() => window.scrollTo(0, 0));
 					await screenshot(page, `draft-research-${de ? 'de' : 'en'}-${width}`);
-					await panel
+					await page
 						.getByRole('button', {
-							name: de ? 'Ausgewählte Felder übernehmen' : 'Adopt selected fields',
+							name: de ? '3 Felder übernehmen' : 'Adopt 3 fields',
 							exact: true,
 						})
 						.scrollIntoViewIfNeeded();
@@ -221,9 +221,9 @@ for (const locale of ['de-DE', 'en-US']) {
 						await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 					).toBe(true);
 				}
-				await panel
+				await page
 					.getByRole('button', {
-						name: de ? 'Ausgewählte Felder übernehmen' : 'Adopt selected fields',
+						name: de ? '3 Felder übernehmen' : 'Adopt 3 fields',
 						exact: true,
 					})
 					.click();
@@ -323,7 +323,7 @@ test.describe('German browser default and explicit English override', () => {
 			.click();
 		await page.locator('[data-proposal-index="1"] input[type="checkbox"]').check();
 		await page.getByLabel('Name', { exact: true }).fill('Changed after research');
-		await page.getByRole('button', { name: 'Ausgewählte Felder übernehmen', exact: true }).click();
+		await page.getByRole('button', { name: '1 Feld übernehmen', exact: true }).click();
 		await expect(
 			page.getByText('Entwurf geändert; vor der Übernahme erneut vergleichen.')
 		).toBeVisible();

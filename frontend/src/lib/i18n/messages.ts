@@ -106,8 +106,8 @@ export const de = {
 	'Cancel research': 'Recherche abbrechen',
 	Adopt: 'Übernehmen',
 	'Current:': 'Bisher:',
+	'Show current value': 'Bisherigen Wert anzeigen',
 	Proposed: 'Vorschlag',
-	'Adopt selected fields': 'Ausgewählte Felder übernehmen',
 	'View suggestions': 'Vorschläge ansehen',
 	Suggestions: 'Vorschläge',
 	'View {count} suggestion': '{count} Vorschlag ansehen',
@@ -567,6 +567,8 @@ export const de = {
 	'Product information and associated photos are sent to OpenAI. Only selected suggestions are adopted; saving is a separate action.':
 		'Produktinformationen und zugehörige Fotos werden an OpenAI gesendet. Nur ausgewählte Vorschläge werden übernommen; Speichern ist ein eigener Schritt.',
 	'Unchanged fields (': 'Unveränderte Felder (',
+	'Previous item': 'Voriges Teil',
+	'{selected} of {total} selected': '{selected} von {total} ausgewählt',
 	'Select all': 'Alles auswählen',
 	'Select all proposals, including unchanged fields':
 		'Alle Vorschläge auswählen, einschließlich unveränderter Felder',

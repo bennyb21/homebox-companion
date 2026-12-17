@@ -7,6 +7,7 @@
 	import Button from '$lib/components/Button.svelte';
 	import DiagnosticDetails from '$lib/components/DiagnosticDetails.svelte';
 	import ResearchProposals from '$lib/components/ResearchProposals.svelte';
+	import ResearchSources from '$lib/components/ResearchSources.svelte';
 	import ResearchNotice from '$lib/components/ResearchNotice.svelte';
 	import { prepareProposals, researchSources, type ResearchProposal } from '$lib/api/research';
 	import ResearchProfileSummary from '$lib/components/ResearchProfileSummary.svelte';
@@ -238,21 +239,18 @@
 						)}
 					</p>{/if}
 				{#if job.result}
-					{#if job.result.research.ambiguity}<p>{job.result.research.ambiguity}</p>{/if}
-					<p>{t('Sources:')}</p>
-					<!-- eslint-disable svelte/no-navigation-without-resolve -- Server-validated external citations -->
-					{#each researchSources(job.result.research, job.result.proposals) as source (source.url)}<a
-							class="block wrap-break-word underline"
-							href={source.url}
-							target="_blank"
-							rel="noopener noreferrer">{source.title}</a
-						>{/each}
+					{#if job.result.research.ambiguity}<p class="wrap-anywhere text-warning-300">
+							{job.result.research.ambiguity}
+						</p>{/if}
 					{#if job.state === 'matched'}
 						<ResearchProposals
 							bind:proposals={job.result.proposals}
 							bind:selected={() => selected[job.id] || [], (value) => (selected[job.id] = value)}
 							disabled={busy}
 						/>
+					{/if}
+					<ResearchSources sources={researchSources(job.result.research, job.result.proposals)} />
+					{#if job.state === 'matched'}
 						<Button
 							variant="secondary"
 							size="sm"

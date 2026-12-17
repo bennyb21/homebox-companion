@@ -7,10 +7,12 @@
 	import Button from '$lib/components/Button.svelte';
 	import DiagnosticDetails from '$lib/components/DiagnosticDetails.svelte';
 	import ResearchProposals from '$lib/components/ResearchProposals.svelte';
+	import ResearchSources from '$lib/components/ResearchSources.svelte';
 	import ResearchNotice from '$lib/components/ResearchNotice.svelte';
 	import { prepareProposals, researchSources, type PendingResearch } from '$lib/api/research';
 	import ResearchProfileSummary from '$lib/components/ResearchProfileSummary.svelte';
 	import { researchOutcome, type ResearchItemPatch } from '$lib/api/research';
+	import { reviewIdentifier } from '$lib/services/reviewEditor.svelte';
 	import { fileToDataUrl } from '$lib/services/serialize';
 	import { createUuidV4 } from '$lib/utils/uuid';
 	import type { DeepReadonly, ReviewItem } from '$lib/types';
@@ -61,7 +63,10 @@
 	}
 	// File identities are local to this mount. Never make a stale result fresh on reload.
 	let base = untrack(() => (restored && !restored.stale ? snapshot() : ''));
-	let statusElement: HTMLParagraphElement;
+	const adoptedMessage =
+		'Selected fields adopted into this draft. Saving remains a separate action.';
+	const stale = $derived(!!review?.proposals.length && base !== snapshot());
+	let statusElement: HTMLDivElement;
 	export function showResult() {
 		statusElement?.scrollIntoView({ block: 'start' });
 	}
@@ -77,11 +82,14 @@
 					revision,
 					review: $state.snapshot(review),
 					selected: [...selected],
-					stale: base !== snapshot(),
+					stale,
 				}
 			: undefined;
 		untrack(() => onpending(reviewId, pending));
 	});
+	export function discardSuggestions() {
+		if (review && !busy) cancel();
+	}
 	function cancel() {
 		const wasBusy = busy;
 		controller?.abort();
@@ -174,7 +182,6 @@
 	export async function adopt() {
 		if (!review || busy || !selected.length) return;
 		if (snapshot() !== base) {
-			message = 'Draft changed; compare again before adoption.';
 			showResult();
 			return;
 		}
@@ -201,7 +208,7 @@
 			if (!active.signal.aborted && snapshot() === base) {
 				onadopt(result.patch, result.item_patch);
 				review = null;
-				message = 'Selected fields adopted into this draft. Saving remains a separate action.';
+				message = adoptedMessage;
 			} else if (!active.signal.aborted) {
 				message = 'Draft changed; compare again before adoption.';
 			}
@@ -222,7 +229,6 @@
 	}
 </script>
 
-<!-- eslint-disable svelte/no-navigation-without-resolve -- Provider links are validated HTTP(S) display metadata -->
 <div id="product-research" class="space-y-3">
 	<ResearchNotice />
 	{#if review?.proposals.length}
@@ -245,48 +251,48 @@
 			{t('Select a supported native text template to adopt research fields.')}
 		</p>{/if}
 	<ResearchProfileSummary />
-	<a href={resolve('/research')}>{t('Review saved research jobs')}</a>
+	<a
+		class="inline-flex min-h-touch items-center text-body-sm text-primary-300 underline"
+		href={resolve('/research')}>{t('Review saved research jobs')}</a
+	>
 	{#if busy && !review}<Button variant="secondary" size="sm" type="button" onclick={cancel}
 			>{t('Cancel research')}</Button
 		>{/if}
-	<p
-		bind:this={statusElement}
-		role="status"
-		class="scroll-mt-24 wrap-break-word text-body-sm text-neutral-200"
-	>
-		{message
-			? t(message)
-			: review
-				? researchOutcome(review.result.status, review.result.diagnostic)
-				: ''}
-	</p>
+	<div bind:this={statusElement} class="scroll-mt-16 wrap-anywhere md:scroll-mt-24">
+		{#if (review?.proposals.length && !stale) || message === adoptedMessage}
+			{@const identifier = reviewIdentifier(item)}
+			<h3 class="font-semibold text-neutral-100">{item.name}</h3>
+			{#if identifier}<p class="text-body-sm text-primary-300">
+					{identifier.label}: {identifier.value}
+				</p>{/if}
+		{/if}
+		<p role="status" class="text-body-sm {stale ? 'text-warning-300' : 'text-neutral-200'}">
+			{stale
+				? t('Draft changed; compare again before adoption.')
+				: message
+					? t(message)
+					: review
+						? researchOutcome(review.result.status, review.result.diagnostic)
+						: ''}
+		</p>
+	</div>
 	{#if review?.result.diagnostic && review.result.status !== 'matched'}<DiagnosticDetails
 			diagnostic={review.result.diagnostic}
 		/>{/if}
 	{#if review}
-		{#if review.result.ambiguity}<p>{review.result.ambiguity}</p>{/if}
-		<p>
-			{researchSources(review.result, review.proposals).length
-				? t('Sources:')
-				: t('No usable provider citations were returned.')}
-			{#each researchSources(review.result, review.proposals) as source (source.url)}
-				<a
-					class="block wrap-break-word underline"
-					href={source.url}
-					target="_blank"
-					rel="noopener noreferrer">{source.title}</a
-				>{/each}
-		</p>
+		{#if review.result.ambiguity}<p class="wrap-anywhere text-warning-300">
+				{review.result.ambiguity}
+			</p>{/if}
 		<ResearchProposals bind:proposals={review.proposals} bind:selected disabled={busy} />
-		{#if review.proposals.length}<Button
+		<ResearchSources sources={researchSources(review.result, review.proposals)} />
+		{#if !review.proposals.length}
+			<Button
 				variant="secondary"
 				size="sm"
 				type="button"
-				disabled={!selected.length || busy}
-				onclick={adopt}>{t('Adopt selected fields')}</Button
-			>{/if}
-		<Button variant="secondary" size="sm" type="button" disabled={busy} onclick={cancel}
-			>{t('Discard suggestions')}</Button
-		>
+				disabled={busy}
+				onclick={discardSuggestions}>{t('Discard suggestions')}</Button
+			>
+		{/if}
 	{/if}
 </div>

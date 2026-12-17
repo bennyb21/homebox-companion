@@ -73,9 +73,7 @@ for (const status of ['failed', 'incomplete', 'refused', 'no_results', 'unknown_
 		await page.getByText('Diagnostic details', { exact: true }).click();
 		await expect(page.getByText('Synthetic safe explanation.', { exact: true })).toBeVisible();
 		await expect(page.getByText(code, { exact: true })).toBeVisible();
-		await expect(
-			page.getByRole('button', { name: 'Adopt selected fields', exact: true })
-		).toHaveCount(0);
+		await expect(page.getByRole('button', { name: /^Adopt \d+ fields?$/ })).toHaveCount(0);
 		await expect(page.getByRole('textbox', { name: 'Safe diagnostic details' })).toHaveValue(
 			/req_synthetic/
 		);
