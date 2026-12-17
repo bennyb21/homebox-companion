@@ -7,6 +7,8 @@
 	 * Used by both the review page and approval panel for consistent item editing.
 	 * Supports compact (sm) and regular (md) sizing.
 	 */
+	import type { Snippet } from 'svelte';
+	import { autosize } from '$lib/actions/autosize';
 	import { expandable } from '$lib/actions/expandable';
 	import { itemNameError, itemQuantityError } from '$lib/utils/itemValidation';
 	import type { FormSize } from './types';
@@ -19,6 +21,7 @@
 		size?: FormSize;
 		disabled?: boolean;
 		idPrefix?: string;
+		itemType?: Snippet;
 	}
 
 	let {
@@ -28,6 +31,7 @@
 		size = 'md',
 		disabled = false,
 		idPrefix = 'item',
+		itemType,
 	}: Props = $props();
 
 	const nameError = $derived(itemNameError(name));
@@ -37,7 +41,7 @@
 	const inputClass = $derived(getInputClass(size));
 	const labelClass = $derived(getLabelClass(size));
 	const quantityWidth = $derived(size === 'sm' ? 'w-20' : 'w-24');
-	const spacing = $derived(size === 'sm' ? 'space-y-2.5' : 'space-y-5');
+	const spacing = $derived(size === 'sm' ? 'space-y-2.5' : 'space-y-3');
 </script>
 
 <div class={spacing}>
@@ -63,8 +67,8 @@
 				aria-describedby={nameError ? `${idPrefix}-name-error` : undefined}
 				rows="1"
 				placeholder={t('Item name')}
-				class="input-expandable"
-				use:expandable
+				class="input-expandable max-h-48 min-h-touch"
+				use:autosize={name}
 				{disabled}></textarea>
 		{/if}
 		{#if nameError}<p
@@ -76,28 +80,31 @@
 			</p>{/if}
 	</div>
 
-	<!-- Quantity field -->
-	<div>
-		<label for="{idPrefix}-quantity" class={labelClass}>{t('Quantity')}</label>
-		<input
-			type="number"
-			id="{idPrefix}-quantity"
-			min="1"
-			bind:value={quantity}
-			aria-invalid={!!quantityError}
-			aria-describedby={quantityError ? `${idPrefix}-quantity-error` : undefined}
-			class="{inputClass} {quantityWidth}"
-			{disabled}
-		/>
-		{#if quantityError}<p
-				id="{idPrefix}-quantity-error"
-				class="mt-1 text-body-sm text-error-400"
-				aria-live="polite"
-			>
-				{quantityError}
-			</p>{/if}
-	</div>
+	<!-- Quantity and, in review, the capture profile -->
+	<div class={itemType ? 'grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3' : undefined}>
+		<div>
+			<label for="{idPrefix}-quantity" class={labelClass}>{t('Quantity')}</label>
+			<input
+				type="number"
+				id="{idPrefix}-quantity"
+				min="1"
+				bind:value={quantity}
+				aria-invalid={!!quantityError}
+				aria-describedby={quantityError ? `${idPrefix}-quantity-error` : undefined}
+				class="{inputClass} {quantityWidth}"
+				{disabled}
+			/>
+			{#if quantityError}<p
+					id="{idPrefix}-quantity-error"
+					class="mt-1 text-body-sm text-error-400"
+					aria-live="polite"
+				>
+					{quantityError}
+				</p>{/if}
+		</div>
 
+		{#if itemType}<div class="min-w-0">{@render itemType()}</div>{/if}
+	</div>
 	<!-- Description field -->
 	<div>
 		<label for="{idPrefix}-description" class={labelClass}>{t('Description')}</label>

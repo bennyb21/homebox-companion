@@ -274,6 +274,18 @@ for (const locale of ['de-DE', 'en-US']) {
 
 test.describe('German browser default and explicit English override', () => {
 	test.use({ locale: 'de-CH' });
+	test('German review actions fit a narrow phone', async ({ page, api }) => {
+		await page.setViewportSize({ width: 360, height: 740 });
+		researchFixture(api);
+		await capture(page, true);
+		await page.evaluate(async () => {
+			await document.fonts.ready;
+		});
+		const footer = page.locator('.bottom-nav-offset.fixed');
+		for (const name of ['Überspringen', 'Bestätigen', 'Informationen anzeigen']) {
+			await expect(footer.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
+		}
+	});
 	test('persisted English overrides detection, German login remains usable without storage', async ({
 		page,
 		api,
