@@ -1,6 +1,6 @@
 services:
   homebox-companion:
-    image: ghcr.io/bennyb21/homebox-companion:0.5.2
+    image: ghcr.io/bennyb21/homebox-companion:0.6.0
     platform: linux/amd64
     container_name: homebox-companion
     restart: always
