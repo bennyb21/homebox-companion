@@ -45,7 +45,7 @@ export interface PendingResearch {
 	reviewId: string;
 	revision: string;
 	stale: boolean;
-	review: { id: string; result: ResearchResult; proposals: ResearchProposal[] };
+	review: { id: string; receipt: string; result: ResearchResult; proposals: ResearchProposal[] };
 	selected: number[];
 }
 

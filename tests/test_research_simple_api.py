@@ -42,7 +42,9 @@ async def test_whole_item_context_manual_edit_selection_discard(harness):
         assert result["result"]["ambiguity"]
         assert any(p.get("target") == "name" for p in result["proposals"])
         index = next(i for i, p in enumerate(result["proposals"]) if p["name"] == "Specifications")
+        assert "data:image" not in result["receipt"]
         adopt = {
+            "receipt": result["receipt"],
             "draft_id": BODY["draft_id"],
             "revision": BODY["revision"],
             "current_values": BODY["current_values"],
@@ -90,6 +92,7 @@ async def test_native_identity_proposals_edit_select_without_duplicate_custom_fi
         assert [p["name"] for p in review["proposals"] if not p.get("target")] == ["Part number"]
         index = native["manufacturer"][0]
         adoption = {k: body[k] for k in ("draft_id", "revision", "current_values")} | {
+            "receipt": review["receipt"],
             "selected": [index],
             "edits": {str(index): "Reviewed maker"},
         }

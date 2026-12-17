@@ -3,7 +3,7 @@
 
 	import { onDestroy, onMount, untrack, tick } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { request } from '$lib/api/client';
+	import { ApiError, request } from '$lib/api/client';
 	import Button from '$lib/components/Button.svelte';
 	import DiagnosticDetails from '$lib/components/DiagnosticDetails.svelte';
 	import ResearchProposals from '$lib/components/ResearchProposals.svelte';
@@ -153,6 +153,7 @@
 			}
 			review = {
 				id: result.id,
+				receipt: result.receipt,
 				result: result.result,
 				proposals: prepareProposals(result.proposals),
 			};
@@ -191,6 +192,7 @@
 				body: JSON.stringify({
 					draft_id: item.reviewId,
 					revision,
+					receipt: review.receipt,
 					selected,
 					edits: Object.fromEntries(selected.map((i) => [String(i), review!.proposals[i].value])),
 					current_values: item.custom_fields || {},
@@ -203,8 +205,12 @@
 			} else if (!active.signal.aborted) {
 				message = 'Draft changed; compare again before adoption.';
 			}
-		} catch {
-			if (!active.signal.aborted) message = 'Review expired or changed. No fields adopted.';
+		} catch (error) {
+			if (!active.signal.aborted)
+				message =
+					error instanceof ApiError && error.status === 409
+						? 'Draft or template changed. Compare the suggestions before continuing.'
+						: 'Could not adopt suggestions. Your edits are still available.';
 		} finally {
 			if (controller === active) {
 				busy = false;

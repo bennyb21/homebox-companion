@@ -1,7 +1,6 @@
 """Barrier regressions for research admission before asynchronous preflight."""
 
 import asyncio
-import time
 
 import httpx
 import pytest
@@ -13,9 +12,7 @@ from test_research_api import harness as harness
 @pytest.mark.parametrize("occupied,admitted", [(0, 10), (95, 5)])
 async def test_lookup_reserves_capacity_before_profile_await(harness, occupied, admitted):
     app, gateway = harness
-    app.state.research_reviews = {
-        str(i): {"scope": ("other", str(i)), "expires": time.monotonic() + 900} for i in range(occupied)
-    }
+    app.state.active_lookups = {str(i): ("other", str(i)) for i in range(occupied)}
     gate = asyncio.Event()
     entered = 0
     profile = gateway.get_capture_profile.return_value
@@ -39,6 +36,7 @@ async def test_lookup_reserves_capacity_before_profile_await(harness, occupied, 
             responses = await asyncio.gather(*tasks)
     assert sorted(r.status_code for r in responses) == [200] * admitted + [429] * (12 - admitted)
     assert app.state.research_provider.research.await_count == admitted
+    assert len(app.state.active_lookups) == occupied
 
 
 @pytest.mark.asyncio
@@ -49,5 +47,5 @@ async def test_failed_preflight_releases_reservation(harness, failure):
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://test") as client:
         with pytest.raises(failure):
             await client.post("/api/research/lookups", json=BODY)
-    assert app.state.research_reviews == {}
+    assert app.state.active_lookups == {}
     app.state.research_provider.research.assert_not_awaited()

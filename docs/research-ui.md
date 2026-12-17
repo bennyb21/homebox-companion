@@ -30,8 +30,9 @@ While suggestions are open, the review footer shows the result or adopts the
 selected fields. To proceed without them, choose **Discard suggestions**.
 Adoption only changes the draft. Confirm the item, then submit from the summary.
 Reloading a saved review restores the proposals, edits and checked fields for
-that item without repeating a paid lookup. It does not extend the server's
-15-minute adoption window. A server restart can also end that window.
+that item without repeating a paid lookup. There is no separate adoption timer.
+A completed review survives a Companion restart with the same data volume.
+Adoption still needs a connection to recheck the account, collection and template.
 If the review is unavailable or stale, keep the suggested text for comparison
 and copy any needed values before discarding it. No fields are adopted on failure.
 

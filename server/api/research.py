@@ -1,8 +1,10 @@
-"""Optional research review. No automatic Homebox writes; proposals expire."""
+"""Optional research review. Draft-bound suggestions; no automatic Homebox writes."""
 
 import hashlib
+import hmac
 import json
-import time
+import os
+import secrets
 from typing import Annotated
 from uuid import UUID, uuid4
 
@@ -10,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from homebox_companion import HomeboxGateway
+from homebox_companion.core import persistent_settings
 from homebox_companion.core.persistent_settings import get_settings
 from homebox_companion.research import OpenAIResponsesResearchProvider, ProductContext, ProductIdentity, ResearchPolicy
 from server.dependencies import get_verified_gateway
@@ -57,6 +60,7 @@ class Lookup(BaseModel):
 
 
 class Adoption(BaseModel):
+    receipt: str = Field(max_length=100_000)
     model_config = ConfigDict(extra="forbid")
     draft_id: str = Field(min_length=1, max_length=100)
     revision: str = Field(min_length=1, max_length=100)
@@ -85,14 +89,37 @@ async def scope(gateway: HomeboxGateway) -> tuple[str, str]:
     return gateway.access.identity_scope, group
 
 
-def records(request: Request) -> dict:
-    if not hasattr(request.app.state, "research_reviews"):
-        request.app.state.research_reviews = {}
-    reviews = request.app.state.research_reviews
-    for key in list(reviews):
-        if reviews[key]["expires"] <= time.monotonic():
-            del reviews[key]
-    return reviews
+def review_key() -> bytes:
+    """One key per persistent data volume, never store the lookup or its photos."""
+    path = persistent_settings.SETTINGS_FILE.parent / "draft-review.key"
+    try:
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            except FileExistsError:
+                pass  # Another worker created the key. Never replace it.
+            else:
+                with os.fdopen(fd, "wb") as stream:
+                    stream.write(secrets.token_bytes(32))
+                    stream.flush()
+                    os.fsync(stream.fileno())
+        key = path.read_bytes()
+        if len(key) == 32:
+            return key
+    except OSError:
+        pass
+    raise HTTPException(503, "Draft review storage unavailable")
+
+
+def draft_hash(body: Lookup | Adoption) -> str:
+    return fingerprint([body.draft_id, body.revision, body.current_values])
+
+
+def signature(key: bytes, request: Request, owner: tuple[str, str], lookup_id: str, payload: str) -> str:
+    settings = request.app.state.settings
+    binding = fingerprint(["draft-v1", settings.api_url, settings.auth_mode, owner, lookup_id, payload])
+    return hmac.digest(key, binding.encode(), "sha256").hex()
 
 
 def core_proposals(result, context):
@@ -155,13 +182,14 @@ async def lookup(body: Lookup, request: Request, gateway: Gateway):
     p = provider(request)
     if not p.configured:
         raise HTTPException(503, "Research is disabled or not configured")
-    reviews = records(request)
-    if len(reviews) >= 100 or sum(r["scope"] == owner for r in reviews.values()) >= 10:
-        raise HTTPException(429, "Research review limit reached; retry after expiry")
-    # No await between admission and reservation: concurrent preflight must
-    # consume capacity too. The finally/error path releases unsuccessful work.
+    if not hasattr(request.app.state, "active_lookups"):
+        request.app.state.active_lookups = {}
+    active = request.app.state.active_lookups
+    if len(active) >= 100 or sum(value == owner for value in active.values()) >= 10:
+        raise HTTPException(429, "Too many concurrent lookups; retry when one finishes")
+    # Reserve before the first preflight await, release on every exit including cancellation.
     id_ = str(uuid4())
-    reviews[id_] = {"scope": owner, "expires": time.monotonic() + 900, "pending": True}
+    active[id_] = owner
     try:
         profile = await gateway.get_capture_profile(str(body.entity_type_id), str(body.template_id))
         # Validate template before a paid call, even when no result will match.
@@ -170,37 +198,47 @@ async def lookup(body: Lookup, request: Request, gateway: Gateway):
         proposals(ResearchResult(status="no_results"), profile, body.current_values)
         context = body.context or body.identity
         assert context is not None
+        key = review_key()  # Fail before a paid request if we cannot seal the result.
         result = await p.research(context)
         mapped = proposals(result, profile, body.current_values, native_core=body.context is not None)
         if body.context is not None:
             mapped.extend(core_proposals(result, body.context))
-        reviews[id_] = {
-            "scope": owner,
-            "expires": time.monotonic() + 900,
-            "body": body,
-            "profile_hash": fingerprint(profile),
+        # Keep the original index-to-field mapping and defaults, not input images,
+        # identities, source pages or unrelated draft fields. Edits travel separately.
+        payload = json.dumps(
+            {
+                "entity_type_id": str(body.entity_type_id),
+                "template_id": str(body.template_id),
+                "draft_hash": draft_hash(body),
+                "profile_hash": fingerprint(profile),
+                "proposals": [{"name": p["name"], "target": p.get("target"), "value": p["value"]} for p in mapped],
+            },
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        return {
+            "id": id_,
+            "draft_id": body.draft_id,
+            "revision": body.revision,
+            "result": result,
             "proposals": mapped,
+            "receipt": signature(key, request, owner, id_, payload) + "." + payload,
         }
-        return {"id": id_, "draft_id": body.draft_id, "revision": body.revision, "result": result, "proposals": mapped}
-    except BaseException:
-        reviews.pop(id_, None)
-        raise
+    finally:
+        active.pop(id_, None)
 
 
 @router.post("/lookups/{lookup_id}/apply")
 async def adopt(lookup_id: UUID, body: Adoption, request: Request, gateway: Gateway):
     owner = await scope(gateway)
-    review = records(request).get(str(lookup_id))
-    if not review or review["scope"] != owner or review.get("pending"):
-        raise HTTPException(404, "Review unavailable")
-    original = review["body"]
-    profile = await gateway.get_capture_profile(str(original.entity_type_id), str(original.template_id))
-    if (
-        body.draft_id != original.draft_id
-        or body.revision != original.revision
-        or body.current_values != original.current_values
-        or fingerprint(profile) != review["profile_hash"]
+    seal, separator, payload = body.receipt.partition(".")
+    if not separator or not hmac.compare_digest(
+        seal.encode(), signature(review_key(), request, owner, str(lookup_id), payload).encode()
     ):
+        raise HTTPException(404, "Review unavailable")
+    review = json.loads(payload)
+    profile = await gateway.get_capture_profile(review["entity_type_id"], review["template_id"])
+    if draft_hash(body) != review["draft_hash"] or fingerprint(profile) != review["profile_hash"]:
         raise HTTPException(409, "Review is stale; compare current values again")
     if any(index < 0 or index >= len(review["proposals"]) for index in body.selected):
         raise HTTPException(400, "Invalid proposal selection")

@@ -134,7 +134,21 @@ search quality. A separate actual-provider public product-family reference-photo
 returned seven suggestions and one citation; this is not an owned-item photo or
 fitment acceptance claim. No further paid calls are required for the image gates.
 
-Select proposals individually. Current values (including intentionally empty values) remain unchanged until adoption. Only unambiguous native TEXT fields with server-controlled meanings are eligible: Manufacturer/Hersteller, Part number/Part number (OEM)/Teilenummer, Model number/Modellnummer, Specifications/Technical specifications/Technische Daten, and coarse Vehicle family/Fahrzeugzuordnung. The latter is an unverified family/model suggestion only, not VIN-, engine-, model-year-specific compatibility or installation approval. Core title, description, manufacturer and model-number proposals are separately editable and selectable too. MSRP never maps to purchase price. Unrelated/native sibling field IDs are preserved. Changed drafts/templates reject adoption. Draft reviews expire after 15 minutes and do not survive a server restart; capture/save still works.
+Select proposals individually or use **Select all**. Current values (including intentionally empty values) remain unchanged until adoption. Only unambiguous native TEXT fields with server-controlled meanings are eligible: Manufacturer/Hersteller, Part number/Part number (OEM)/Teilenummer, Model number/Modellnummer, Specifications/Technical specifications/Technische Daten, and coarse Vehicle family/Fahrzeugzuordnung. The latter is an unverified family/model suggestion only, not VIN-, engine-, model-year-specific compatibility or installation approval. Core title, description, manufacturer and model-number proposals are separately editable and selectable too. MSRP never maps to purchase price. Unrelated/native sibling field IDs are preserved. Changed drafts/templates reject adoption. Draft reviews have no time limit separate from their [local draft](research-ui.md#resuming-a-local-draft-052).
+
+The browser keeps the proposals, edits, selection and a signed receipt. Return the
+lookup's `receipt` unchanged in the JSON body of `/lookups/{lookup_id}/apply`.
+The receipt binds the original field mapping and defaults to this lookup,
+Homebox instance, identity, collection, draft revision, current values and profile.
+It is not encrypted. It contains no input photos or credentials. The server
+rechecks access and the current profile, then returns only a draft patch; no
+provider call or inventory write is made. The limits of ten per scope and 100
+per worker count in-flight requests only. Completed lookups do not occupy slots.
+
+Keep `draft-review.key` private in the persistent data directory. It is generated
+on first lookup. Losing it invalidates existing receipts, not the visible text.
+Before upgrading from an older client, finish any open review; old in-memory
+lookups have no receipt. Reload the client after upgrading.
 
 ## Saved-item background jobs
 

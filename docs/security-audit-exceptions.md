@@ -552,8 +552,8 @@ private pilot. The UI stores editable proposals and the lookup reference in
 its existing account/collection-scoped IndexedDB draft. It renders text via
 Svelte bindings, reuses the existing HTTP(S) citation links, and does not
 introduce a raw-HTML sink, new provider call or server endpoint. Restoring
-suggestions does not authorize applying them: the existing server still
-checks scope, expiry, revision, current values and template fingerprint.
+suggestions does not authorize applying them. The initial local-draft change
+still used an expiring server cache; see the final reassessment below.
 
 The static adapter, disabled SSR and prerendering, Python static serving and
 build configuration remain unchanged. No enhanced form actions, `setHeaders`,
@@ -588,3 +588,14 @@ returns **1** with the same four approved SvelteKit advisories and two affected
 package nodes as the December 8 report. Only npm's suggested major upgrade
 changed. The unchanged policy checks pass (**0**); this is not a clean raw
 audit, a new exception or an image publication.
+
+## 0.5.2 draft-bound adoption reassessment
+
+The final client delta passes a signed receipt as an opaque string in the
+existing JSON request body, stores it only with the scoped browser draft and
+uses static messages for conflicts and failures. The server verifies ownership,
+field mapping, revision, current values and a fresh template before returning
+a draft patch. No elapsed-time check, new HTML sink, remote function, form
+action, new dependency or change to static serving is involved. Only the source
+bindings for `api/research.ts`, `ProductResearch.svelte` and `messages.ts` are
+updated relative to the build-tool patch. The pilot exceptions are unchanged.

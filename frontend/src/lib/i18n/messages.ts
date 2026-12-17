@@ -646,8 +646,10 @@ export const de = {
 		'Entwurf geändert; vor der Übernahme erneut vergleichen.',
 	'Selected fields adopted into this draft. Saving remains a separate action.':
 		'Ausgewählte Felder im Entwurf übernommen. Speichern bleibt ein eigener Schritt.',
-	'Review expired or changed. No fields adopted.':
-		'Vorschläge abgelaufen oder geändert. Keine Felder übernommen.',
+	'Draft or template changed. Compare the suggestions before continuing.':
+		'Entwurf oder Vorlage geändert. Prüfe die Vorschläge, bevor du fortfährst.',
+	'Could not adopt suggestions. Your edits are still available.':
+		'Übernahme nicht möglich. Deine Änderungen sind noch vorhanden.',
 	'Camera requires HTTPS. Use the upload option below.':
 		'Kamera benötigt HTTPS. Nutze stattdessen den Upload unten.',
 	'Video element not ready. Please try again.':

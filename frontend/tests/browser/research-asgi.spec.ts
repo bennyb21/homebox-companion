@@ -289,9 +289,12 @@ test('real ASGI native identity adoption stays edited, selective and stale-safe'
 			.toMatchObject({
 				selected: [expect.any(Number)],
 				review: {
+					receipt: expect.any(String),
 					proposals: expect.arrayContaining([expect.objectContaining({ value: 'Reviewed maker' })]),
 				},
 			});
+		// Resume the saved selection the next day, without a new provider request.
+		await page.clock.setFixedTime(new Date(Date.now() + 24 * 60 * 60 * 1000));
 		await page.reload();
 		await page.getByRole('button', { name: 'Resume Session' }).click();
 		await expect(page.getByLabel('Adopt Manufacturer', { exact: true })).toBeChecked();
